@@ -33,6 +33,7 @@ interface IntelligenceViewProps {
   initialSelectedSourceIds: string[];
   initialAiSettings: WorkspaceAiSettingsDTO;
   initialConversations: ConversationDTO[];
+  showDevDiagnostics?: boolean;
 }
 
 export function IntelligenceView({
@@ -42,6 +43,7 @@ export function IntelligenceView({
   initialSelectedSourceIds,
   initialAiSettings,
   initialConversations,
+  showDevDiagnostics = false,
 }: IntelligenceViewProps) {
   const [activeTab, setActiveTab] = React.useState<"chat" | "search">("chat");
   const [selectedSourceIds, setSelectedSourceIds] = React.useState<string[]>(
@@ -121,16 +123,22 @@ export function IntelligenceView({
   const loadConversation = async (convId: string) => {
     setActiveConversationId(convId);
     setChatError(null);
-    const res = await fetch(
-      `/api/workspaces/${workspaceId}/intelligence/chat?conversationId=${encodeURIComponent(convId)}`,
-      { cache: "no-store" },
-    );
-    const json = (await res.json()) as {
-      data?: { messages: MessageDTO[] };
-      error?: { message: string };
-    };
-    if (res.ok && json.data) {
+    try {
+      const res = await fetch(
+        `/api/workspaces/${workspaceId}/intelligence/chat?conversationId=${encodeURIComponent(convId)}`,
+        { cache: "no-store" },
+      );
+      const json = (await res.json()) as {
+        data?: { messages: MessageDTO[] };
+        error?: { message: string };
+      };
+      if (!res.ok || !json.data) {
+        setChatError(json.error?.message ?? "Não foi possível carregar o histórico da conversa.");
+        return;
+      }
       setMessages(json.data.messages);
+    } catch {
+      setChatError("Falha de conexão ao carregar o histórico da conversa.");
     }
   };
 
@@ -566,8 +574,12 @@ export function IntelligenceView({
               {/* Aviso honesto caso credencial/modelo Gemini não estejam configurados */}
               {aiSettings.consentGranted && !aiSettings.runtime.generationAvailable ? (
                 <ErrorBanner
-                  title="Provedor Gemini não configurado neste ambiente"
-                  message="Defina GOOGLE_GENERATIVE_AI_API_KEY e AI_GENERATION_MODEL em .env.local (validados no Google AI Studio Free Tier). Enquanto isso, utilize a aba 'Busca FTS (sem IA)'."
+                  title="Geração por IA temporariamente indisponível"
+                  message={
+                    showDevDiagnostics
+                      ? "Defina GOOGLE_GENERATIVE_AI_API_KEY e AI_GENERATION_MODEL em .env.local (validados no Google AI Studio Free Tier). Enquanto isso, utilize a aba 'Busca FTS (sem IA)'."
+                      : "A geração assistida por IA não está ativa neste ambiente no momento. Utilize a aba 'Busca FTS (sem IA)' para pesquisar diretamente nas suas fontes."
+                  }
                 />
               ) : null}
 

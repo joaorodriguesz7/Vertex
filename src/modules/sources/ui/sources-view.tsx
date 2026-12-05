@@ -397,7 +397,7 @@ export function SourcesView({ workspaceId, canWrite, initialSources }: SourcesVi
           >
             <option value="">Todos os estados</option>
             <option value="ready">Prontas</option>
-            <option value="queued">Em processamento</option>
+            <option value="processing">Em processamento</option>
             <option value="needs_ocr">Sem texto (OCR)</option>
             <option value="failed">Com falha</option>
           </select>
@@ -480,6 +480,10 @@ export function SourcesView({ workspaceId, canWrite, initialSources }: SourcesVi
 
                   {item.sanitizedError ? (
                     <p className="text-xs text-danger">{item.sanitizedError}</p>
+                  ) : item.status === "pending_upload" ? (
+                    <p className="text-xs text-fg-muted">
+                      Envio interrompido antes da conclusão. Exclua este registro e importe o arquivo novamente.
+                    </p>
                   ) : null}
 
                   {inProgress ? (

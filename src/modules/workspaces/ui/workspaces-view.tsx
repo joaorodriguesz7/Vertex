@@ -14,6 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { signOut } from "@/lib/auth-client";
+import { clearAllGraphReturnPoses } from "@/engines/spatial-3d/camera/pose-storage";
 import type { WorkspaceDTO } from "@/modules/workspaces/domain/types";
 import { Button } from "@/design-system/primitives/button";
 import { Input, Textarea } from "@/design-system/primitives/input";
@@ -50,6 +51,7 @@ export function WorkspacesView({ userName, initialWorkspaces }: WorkspacesViewPr
   const [formName, setFormName] = React.useState("");
   const [formDescription, setFormDescription] = React.useState("");
   const [formError, setFormError] = React.useState<string | null>(null);
+  const [signingOut, setSigningOut] = React.useState(false);
 
   const workspacesQuery = useQuery({
     queryKey: ["workspaces", search],
@@ -138,9 +140,15 @@ export function WorkspacesView({ userName, initialWorkspaces }: WorkspacesViewPr
   };
 
   const handleSignOut = async () => {
-    await signOut();
-    router.push("/entrar");
-    router.refresh();
+    setSigningOut(true);
+    try {
+      clearAllGraphReturnPoses();
+      await signOut();
+      router.push("/entrar");
+      router.refresh();
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   const workspaces = workspacesQuery.data ?? [];
@@ -155,9 +163,9 @@ export function WorkspacesView({ userName, initialWorkspaces }: WorkspacesViewPr
           <div className="flex items-center gap-2">
             <span className="hidden font-mono text-xs text-fg-muted sm:inline">{userName}</span>
             <ThemeToggle compact />
-            <Button variant="ghost" size="sm" onClick={handleSignOut}>
+            <Button variant="ghost" size="sm" onClick={handleSignOut} disabled={signingOut}>
               <LogOut className="h-4 w-4" aria-hidden="true" />
-              Sair
+              {signingOut ? "Saindo..." : "Sair"}
             </Button>
           </div>
         </div>

@@ -42,6 +42,7 @@ export function PdfCanvasViewer({ contentUrl, page, onPageChange }: PdfCanvasVie
           url: contentUrl,
           withCredentials: true,
           useSystemFonts: true,
+          enableXfa: false,
         });
         loadingTask = task;
 

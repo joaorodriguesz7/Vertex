@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { toNextJsHandler } from "better-auth/next-js";
 import { getAuth, isAuthConfigured } from "@/server/auth/auth";
+import { formatUserSafeMessage } from "@/server/security/diagnostics";
 import { createRequestId, toErrorResponse, AppError } from "@/server/security/errors";
 import { assertSameOrigin } from "@/server/security/origin-guard";
 
@@ -14,7 +15,10 @@ async function handleAuth(request: Request, method: "GET" | "POST") {
       throw new AppError(
         503,
         "SERVICE_UNAVAILABLE",
-        "Autenticação indisponível: configure DATABASE_URL e BETTER_AUTH_SECRET em .env.local.",
+        formatUserSafeMessage(
+          "Serviço de autenticação temporariamente indisponível.",
+          "configure DATABASE_URL e BETTER_AUTH_SECRET em .env.local",
+        ),
       );
     }
     const handler = toNextJsHandler(getAuth());

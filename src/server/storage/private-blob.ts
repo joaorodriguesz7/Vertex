@@ -1,6 +1,11 @@
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { del, get as vercelBlobGet, head as vercelBlobHead, put as vercelBlobPut } from "@vercel/blob";
+import {
+  formatUserSafeMessage,
+  isLocalTestModeAllowed,
+  isSafeLocalBlobDir,
+} from "@/server/security/diagnostics";
 import { AppError } from "@/server/security/errors";
 
 export interface PrivateBlobHead {
@@ -134,9 +139,15 @@ export class LocalFilesystemPrivateStorage implements PrivateBlobStorage {
   private readonly rootDir: string;
 
   constructor(rootDir?: string) {
-    this.rootDir = path.resolve(
-      /* turbopackIgnore: true */ rootDir ?? path.join(/* turbopackIgnore: true */ process.cwd(), ".local-blobs"),
-    );
+    const envDir =
+      isLocalTestModeAllowed() && process.env.VERTEX_LOCAL_BLOB_DIR?.trim()
+        ? process.env.VERTEX_LOCAL_BLOB_DIR.trim()
+        : undefined;
+    const chosenDir =
+      rootDir ??
+      (envDir && isSafeLocalBlobDir(envDir) ? envDir : undefined) ??
+      path.join(/* turbopackIgnore: true */ process.cwd(), ".local-blobs");
+    this.rootDir = path.resolve(/* turbopackIgnore: true */ chosenDir);
   }
 
   private resolveSafePath(blobKey: string): string {
@@ -262,17 +273,37 @@ export function isVercelBlobConfigured(): boolean {
   return Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim());
 }
 
-export function getPrivateBlobStorage(): PrivateBlobStorage {
+export function isPrivateFileUploadAvailable(): boolean {
+  if (isVercelBlobConfigured()) return true;
+  if (!isLocalTestModeAllowed()) return false;
+  return process.env.NODE_ENV !== "production" || process.env.VERTEX_ALLOW_LOCAL_BLOB === "1";
+}
+
+export function getOptionalPrivateBlobStorage(): PrivateBlobStorage | null {
   const token = process.env.BLOB_READ_WRITE_TOKEN?.trim();
   if (token) {
     return new VercelBlobPrivateStorage(token);
   }
-  if (process.env.NODE_ENV === "production") {
-    throw new AppError(
-      503,
-      "SERVICE_UNAVAILABLE",
-      "Armazenamento privado indisponível: BLOB_READ_WRITE_TOKEN não configurada.",
-    );
+  if (
+    isLocalTestModeAllowed() &&
+    (process.env.NODE_ENV !== "production" || process.env.VERTEX_ALLOW_LOCAL_BLOB === "1")
+  ) {
+    return new LocalFilesystemPrivateStorage();
   }
-  return new LocalFilesystemPrivateStorage();
+  return null;
+}
+
+export function getPrivateBlobStorage(): PrivateBlobStorage {
+  const storage = getOptionalPrivateBlobStorage();
+  if (storage) {
+    return storage;
+  }
+  throw new AppError(
+    503,
+    "SERVICE_UNAVAILABLE",
+    formatUserSafeMessage(
+      "O armazenamento privado de arquivos está temporariamente indisponível. Fontes de texto colado continuam operacionais.",
+      "BLOB_READ_WRITE_TOKEN não configurada em produção",
+    ),
+  );
 }

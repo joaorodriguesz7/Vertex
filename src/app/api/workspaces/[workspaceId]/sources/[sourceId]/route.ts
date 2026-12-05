@@ -5,7 +5,7 @@ import { requireWorkspaceAccess } from "@/server/security/workspace-guard";
 import { createRequestId, toErrorResponse } from "@/server/security/errors";
 import { assertSameOrigin } from "@/server/security/origin-guard";
 import { logServerEvent } from "@/server/security/logger";
-import { getPrivateBlobStorage } from "@/server/storage/private-blob";
+import { getOptionalPrivateBlobStorage } from "@/server/storage/private-blob";
 import {
   deleteWorkspaceSource,
   getWorkspaceSourceDetail,
@@ -68,7 +68,7 @@ export async function DELETE(request: Request, context: RouteContext) {
       requestId,
     });
 
-    const storage = getPrivateBlobStorage();
+    const storage = getOptionalPrivateBlobStorage();
     await deleteWorkspaceSource(db, storage, {
       workspaceId,
       sourceId,

@@ -17,15 +17,27 @@ async function runMigrations() {
   loadLocalEnvIfNeeded();
 
   // Prefere conexão direta (unpooled) para DDL/migrations no Neon quando disponível
-  const databaseUrl =
+  const rawDatabaseUrl =
     process.env.DATABASE_URL_UNPOOLED?.trim() || process.env.DATABASE_URL?.trim();
-  if (!databaseUrl) {
+  if (!rawDatabaseUrl) {
     console.error("[vertex:migrate] DATABASE_URL não está definida (verifique .env.local).");
     process.exit(1);
   }
 
   const migrationsFolder = path.resolve(process.cwd(), "db/migrations");
-  const isNeon = databaseUrl.includes("neon.tech") || databaseUrl.includes("neon.build");
+  const isNeon = rawDatabaseUrl.includes("neon.tech") || rawDatabaseUrl.includes("neon.build");
+  let databaseUrl = rawDatabaseUrl;
+  if (isNeon) {
+    try {
+      const parsed = new URL(rawDatabaseUrl);
+      if (parsed.searchParams.get("sslmode") === "require") {
+        parsed.searchParams.set("sslmode", "verify-full");
+      }
+      databaseUrl = parsed.toString();
+    } catch {
+      // mantém original
+    }
+  }
 
   const pool = new Pool({
     connectionString: databaseUrl,

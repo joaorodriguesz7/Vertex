@@ -18,21 +18,21 @@ import { VERTEX_BRAND } from "@/design-system/tokens";
 const MODULES = [
   {
     name: "Vertex Sources",
-    phase: "Fase 2",
+    phase: "Ativo",
     icon: BookOpen,
     summary:
       "Biblioteca privada de PDFs, Markdown e textos com leitor ancorado, extração rastreável e controle de progresso.",
   },
   {
     name: "Vertex Intelligence",
-    phase: "Fase 2",
+    phase: "Ativo",
     icon: Sparkles,
     summary:
       "Pesquisa híbrida com streaming, citações verificáveis na página exata, consentimento explícito e recusa sem evidência.",
   },
   {
     name: "Vertex Graph",
-    phase: "Fase 3",
+    phase: "Ativo",
     icon: Orbit,
     summary:
       "Universo de conhecimento nativamente 3D em WebGL2 com câmera espacial, zoom semântico e vínculos reais.",
@@ -118,7 +118,7 @@ export default function LandingPage() {
             <div className="space-y-6 lg:col-span-7">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone="action">EDITORIAL PRECISION</Badge>
-                <Badge>FASE 1 — FOUNDATION</Badge>
+                <Badge>SPATIAL INTELLIGENCE · WEBGL2</Badge>
               </div>
 
               <h1 className="text-[clamp(2.5rem,5.5vw,5rem)] font-semibold leading-[1.04] tracking-[-0.03em] text-fg">
@@ -148,8 +148,8 @@ export default function LandingPage() {
             <div className="lg:col-span-5">
               <div className="relative overflow-hidden rounded-[var(--radius-panel)] border border-border-subtle bg-graph-bg p-6 text-[#F5F5F7] shadow-[var(--shadow-panel)]">
                 <div className="mb-4 flex items-center justify-between font-mono text-[11px] text-[#A8B9D3]">
-                  <span>SPATIAL INTELLIGENCE PREVIEW</span>
-                  <span>WEBGL2 · FASE 3</span>
+                  <span>SPATIAL INTELLIGENCE</span>
+                  <span>WEBGL2 · KNOWLEDGE UNIVERSE</span>
                 </div>
                 <svg
                   viewBox="0 0 420 260"

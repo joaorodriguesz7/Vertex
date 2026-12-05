@@ -1,7 +1,24 @@
 import { randomBytes } from "node:crypto";
 import { and, desc, eq, ilike, isNull, or } from "drizzle-orm";
 import type { VertexDatabase } from "@/server/db/client";
-import { auditLogs, workspaceMembers, workspaces } from "@/server/db/schema";
+import {
+  aiResponseCache,
+  auditLogs,
+  concepts,
+  conversations,
+  knowledgeEdges,
+  knowledgeNodes,
+  processingJobs,
+  sourceChunks,
+  sources,
+  sourceVersions,
+  workspaceAiSettings,
+  workspaceMembers,
+  workspaces,
+} from "@/server/db/schema";
+import { formatUserSafeMessage } from "@/server/security/diagnostics";
+import { AppError } from "@/server/security/errors";
+import type { PrivateBlobStorage } from "@/server/storage/private-blob";
 import type { WorkspaceMembership, WorkspaceRepository } from "../domain/repository";
 import type { WorkspaceDTO, WorkspaceRole } from "../domain/types";
 
@@ -28,7 +45,10 @@ function toWorkspaceDTO(
 }
 
 export class DrizzleWorkspaceRepository implements WorkspaceRepository {
-  constructor(private readonly db: VertexDatabase) {}
+  constructor(
+    private readonly db: VertexDatabase,
+    private readonly storage: PrivateBlobStorage | null = null,
+  ) {}
 
   async listForUser(userId: string, search?: string): Promise<WorkspaceDTO[]> {
     const trimmedSearch = search?.trim();
@@ -226,6 +246,32 @@ export class DrizzleWorkspaceRepository implements WorkspaceRepository {
     actorUserId: string;
     requestId: string;
   }): Promise<boolean> {
+    const versionBlobs = await this.db
+      .select({ blobKey: sourceVersions.blobKey })
+      .from(sourceVersions)
+      .where(eq(sourceVersions.workspaceId, params.workspaceId));
+
+    const blobKeys = versionBlobs
+      .map((item) => item.blobKey)
+      .filter((key): key is string => Boolean(key));
+
+    if (blobKeys.length > 0 && !this.storage) {
+      throw new AppError(
+        503,
+        "SERVICE_UNAVAILABLE",
+        formatUserSafeMessage(
+          "Não foi possível remover os arquivos privados do workspace neste momento. Tente novamente em instantes.",
+          "BLOB_READ_WRITE_TOKEN ausente ao excluir workspace com blobs privados",
+        ),
+      );
+    }
+
+    let blobsRemoved = 0;
+    for (const blobKey of blobKeys) {
+      await this.storage!.deletePrivate(blobKey);
+      blobsRemoved += 1;
+    }
+
     return this.db.transaction(async (tx) => {
       const now = new Date();
       const deletedRows = await tx
@@ -239,6 +285,26 @@ export class DrizzleWorkspaceRepository implements WorkspaceRepository {
         return false;
       }
 
+      // Limpeza integral: chunks/vetores, texto bruto, conversas/mensagens, cache IA, jobs e grafo (docs/SECURITY.md)
+      await tx.delete(sourceChunks).where(eq(sourceChunks.workspaceId, params.workspaceId));
+      await tx
+        .update(sourceVersions)
+        .set({ rawText: null, blobKey: null, updatedAt: now })
+        .where(eq(sourceVersions.workspaceId, params.workspaceId));
+      await tx.delete(conversations).where(eq(conversations.workspaceId, params.workspaceId));
+      await tx
+        .delete(workspaceAiSettings)
+        .where(eq(workspaceAiSettings.workspaceId, params.workspaceId));
+      await tx.delete(processingJobs).where(eq(processingJobs.workspaceId, params.workspaceId));
+      await tx.delete(aiResponseCache).where(eq(aiResponseCache.workspaceId, params.workspaceId));
+      await tx.delete(knowledgeEdges).where(eq(knowledgeEdges.workspaceId, params.workspaceId));
+      await tx.delete(knowledgeNodes).where(eq(knowledgeNodes.workspaceId, params.workspaceId));
+      await tx.delete(concepts).where(eq(concepts.workspaceId, params.workspaceId));
+      await tx
+        .update(sources)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(and(eq(sources.workspaceId, params.workspaceId), isNull(sources.deletedAt)));
+
       await tx.insert(auditLogs).values({
         workspaceId: deleted.id,
         actorUserId: params.actorUserId,
@@ -246,7 +312,7 @@ export class DrizzleWorkspaceRepository implements WorkspaceRepository {
         resourceType: "workspace",
         resourceId: deleted.id,
         requestId: params.requestId,
-        metadata: { softDeleted: true },
+        metadata: { softDeleted: true, blobsRemoved },
       });
 
       return true;

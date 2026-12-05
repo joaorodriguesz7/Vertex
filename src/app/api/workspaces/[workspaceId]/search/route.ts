@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { requireSession } from "@/server/auth/auth";
 import { getDb } from "@/server/db/client";
 import { requireWorkspaceAccess } from "@/server/security/workspace-guard";
@@ -24,12 +25,18 @@ export async function GET(request: Request, context: RouteContext) {
     const { searchParams } = new URL(request.url);
     const query = searchParams.get("q") ?? "";
     const rawSources = searchParams.get("sourceIds");
-    const sourceIds = rawSources
-      ? rawSources
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean)
+    const parsedSourceIds = rawSources
+      ? z
+          .array(z.string().uuid("Identificador de fonte inválido."))
+          .max(25)
+          .parse(
+            rawSources
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean),
+          )
       : undefined;
+    const sourceIds = parsedSourceIds && parsedSourceIds.length > 0 ? parsedSourceIds : undefined;
 
     const embeddingProvider = createOptionalEmbeddingProvider();
     const result = await searchWorkspaceChunks(db, embeddingProvider, {

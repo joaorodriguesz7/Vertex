@@ -14,9 +14,69 @@ import { ThemeToggle } from "@/design-system/patterns/theme-toggle";
 interface AuthFormProps {
   mode: "sign-in" | "sign-up";
   authConfigured: boolean;
+  showDevDiagnostics?: boolean;
 }
 
-export function AuthForm({ mode, authConfigured }: AuthFormProps) {
+const BASIC_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function localizeAuthError(
+  error: { code?: string; message?: string } | null | undefined,
+  mode: "sign-in" | "sign-up",
+): string {
+  const code = (error?.code ?? "").toUpperCase();
+  const rawMessage = (error?.message ?? "").toLowerCase();
+
+  if (
+    code.includes("USER_ALREADY_EXISTS") ||
+    rawMessage.includes("already exists") ||
+    rawMessage.includes("duplicate")
+  ) {
+    return "Já existe uma conta cadastrada com este e-mail. Tente entrar ou utilize outro endereço.";
+  }
+
+  if (
+    code.includes("INVALID_EMAIL_OR_PASSWORD") ||
+    code.includes("INVALID_CREDENTIALS") ||
+    rawMessage.includes("invalid email or password") ||
+    rawMessage.includes("invalid password")
+  ) {
+    return "E-mail ou senha incorretos. Verifique seus dados e tente novamente.";
+  }
+
+  if (code.includes("INVALID_EMAIL") || rawMessage.includes("invalid email")) {
+    return "Informe um endereço de e-mail válido.";
+  }
+
+  if (code.includes("PASSWORD_TOO_SHORT") || rawMessage.includes("password is too short")) {
+    return "A senha deve ter pelo menos 8 caracteres.";
+  }
+
+  if (code.includes("PASSWORD_TOO_LONG") || rawMessage.includes("password is too long")) {
+    return "A senha excede o limite máximo de 128 caracteres.";
+  }
+
+  if (code.includes("TOO_MANY_REQUESTS") || rawMessage.includes("too many requests")) {
+    return "Muitas tentativas em sequência. Aguarde alguns instantes e tente novamente.";
+  }
+
+  if (
+    code.includes("SERVICE_UNAVAILABLE") ||
+    rawMessage.includes("failed to initialize") ||
+    rawMessage.includes("database")
+  ) {
+    return "Não foi possível conectar ao serviço de autenticação no momento. Tente novamente em instantes.";
+  }
+
+  return mode === "sign-up"
+    ? "Não foi possível criar sua conta. Verifique os dados informados e tente novamente."
+    : "Não foi possível entrar na sua conta. Verifique suas credenciais e tente novamente.";
+}
+
+export function AuthForm({
+  mode,
+  authConfigured,
+  showDevDiagnostics = false,
+}: AuthFormProps) {
   const router = useRouter();
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
@@ -32,8 +92,23 @@ export function AuthForm({ mode, authConfigured }: AuthFormProps) {
 
     if (!authConfigured) {
       setErrorMessage(
-        "Autenticação indisponível neste ambiente: configure DATABASE_URL e BETTER_AUTH_SECRET em .env.local.",
+        showDevDiagnostics
+          ? "Autenticação indisponível neste ambiente de desenvolvimento: configure DATABASE_URL e BETTER_AUTH_SECRET em .env.local."
+          : "O serviço de autenticação está temporariamente indisponível. Tente novamente em instantes.",
       );
+      return;
+    }
+
+    const trimmedName = name.trim();
+    const trimmedEmail = email.trim();
+
+    if (isSignUp && trimmedName.length < 2) {
+      setErrorMessage("Informe seu nome com pelo menos 2 caracteres.");
+      return;
+    }
+
+    if (!BASIC_EMAIL_REGEX.test(trimmedEmail)) {
+      setErrorMessage("Informe um endereço de e-mail válido.");
       return;
     }
 
@@ -46,21 +121,21 @@ export function AuthForm({ mode, authConfigured }: AuthFormProps) {
     try {
       if (isSignUp) {
         const result = await signUp.email({
-          name: name.trim(),
-          email: email.trim(),
+          name: trimmedName,
+          email: trimmedEmail,
           password,
         });
         if (result.error) {
-          setErrorMessage(result.error.message ?? "Não foi possível criar sua conta.");
+          setErrorMessage(localizeAuthError(result.error, "sign-up"));
           return;
         }
       } else {
         const result = await signIn.email({
-          email: email.trim(),
+          email: trimmedEmail,
           password,
         });
         if (result.error) {
-          setErrorMessage(result.error.message ?? "Credenciais inválidas.");
+          setErrorMessage(localizeAuthError(result.error, "sign-in"));
           return;
         }
       }
@@ -68,7 +143,7 @@ export function AuthForm({ mode, authConfigured }: AuthFormProps) {
       router.push("/workspaces");
       router.refresh();
     } catch {
-      setErrorMessage("Falha de comunicação com o servidor de autenticação.");
+      setErrorMessage("Falha de comunicação com o servidor de autenticação. Tente novamente.");
     } finally {
       setSubmitting(false);
     }
@@ -98,14 +173,23 @@ export function AuthForm({ mode, authConfigured }: AuthFormProps) {
 
           {!authConfigured ? (
             <ErrorBanner
-              title="Ambiente ainda sem banco de dados configurado"
-              message="Defina DATABASE_URL e BETTER_AUTH_SECRET em .env.local e execute pnpm db:migrate para habilitar cadastro e login reais."
+              title={
+                showDevDiagnostics
+                  ? "Ambiente de desenvolvimento sem banco configurado"
+                  : "Autenticação temporariamente indisponível"
+              }
+              message={
+                showDevDiagnostics
+                  ? "Defina DATABASE_URL e BETTER_AUTH_SECRET em .env.local e execute pnpm db:migrate para habilitar cadastro e login reais."
+                  : "Não foi possível acessar o serviço de contas neste momento. Tente novamente em instantes."
+              }
             />
           ) : null}
 
           {errorMessage ? (
             <div
               role="alert"
+              data-testid="auth-error-alert"
               className="flex items-start gap-2.5 rounded-[var(--radius-control)] border border-danger/40 bg-surface-muted p-3 text-xs text-fg"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-danger" aria-hidden="true" />

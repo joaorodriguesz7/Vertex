@@ -6,7 +6,11 @@ import { createRequestId } from "@/server/security/errors";
 import { DrizzleWorkspaceRepository } from "@/modules/workspaces/infrastructure/drizzle-workspace-repository";
 import { getWorkspaceUseCase } from "@/modules/workspaces/application/use-cases";
 import { getWorkspaceAiSettingsDTO } from "@/modules/intelligence/application/intelligence-service";
+import { getAiRuntimeStatus } from "@/server/ai/provider";
+import { isPrivateFileUploadAvailable, isVercelBlobConfigured } from "@/server/storage/private-blob";
 import { WorkspaceSettingsView } from "@/modules/workspaces/ui/workspace-settings-view";
+
+export const dynamic = "force-dynamic";
 
 export default async function WorkspaceSettingsPage({
   params,
@@ -38,12 +42,19 @@ export default async function WorkspaceSettingsPage({
     userId: user.id,
   });
 
+  const aiRuntime = getAiRuntimeStatus();
+  const storageMode = isVercelBlobConfigured()
+    ? "vercel-blob"
+    : isPrivateFileUploadAvailable()
+      ? "local-dev"
+      : "unavailable";
+
   return (
     <WorkspaceSettingsView
       workspace={workspace}
       capabilities={{
-        blobConfigured: Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim()),
-        aiConfigured: Boolean(process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim()),
+        storageMode,
+        aiConfigured: aiRuntime.generationAvailable,
       }}
       initialAiSettings={aiSettings}
     />

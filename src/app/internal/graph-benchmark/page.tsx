@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { isLocalTestModeAllowed } from "@/server/security/diagnostics";
 import { generateDeterministicGraphFixture } from "@/modules/graph/domain/benchmark-fixtures";
 import { GraphBenchmarkClient } from "./benchmark-client";
 
@@ -6,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Harness interno de benchmark de hardware (100/500/1000 nós determinísticos).
- * Estritamente bloqueado com HTTP 404 salvo quando VERTEX_ENABLE_BENCHMARK_HARNESS=1.
+ * Estritamente bloqueado com HTTP 404 salvo em ambiente local/loopback com VERTEX_ENABLE_BENCHMARK_HARNESS=1.
  * Nunca expõe dados fictícios em produção.
  */
 export default async function InternalGraphBenchmarkPage({
@@ -14,7 +15,7 @@ export default async function InternalGraphBenchmarkPage({
 }: {
   searchParams: Promise<{ nodes?: string; seed?: string }>;
 }) {
-  if (process.env.VERTEX_ENABLE_BENCHMARK_HARNESS !== "1") {
+  if (process.env.VERTEX_ENABLE_BENCHMARK_HARNESS !== "1" || !isLocalTestModeAllowed()) {
     notFound();
   }
 

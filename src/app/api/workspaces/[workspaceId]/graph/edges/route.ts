@@ -28,7 +28,7 @@ export async function POST(request: Request, context: RouteContext) {
       requestId,
     });
 
-    const body = (await request.json()) as CreateEdgeInput;
+    const body = (await request.json().catch(() => null)) as CreateEdgeInput;
     const created = await createWorkspaceGraphEdge(db, {
       workspaceId,
       userId: user.id,

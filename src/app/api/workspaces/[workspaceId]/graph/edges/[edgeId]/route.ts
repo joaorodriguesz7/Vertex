@@ -31,7 +31,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       requestId,
     });
 
-    const body = (await request.json()) as UpdateEdgeStatusInput;
+    const body = (await request.json().catch(() => null)) as UpdateEdgeStatusInput;
     const updated = await updateWorkspaceGraphEdgeStatus(db, {
       workspaceId,
       edgeId,

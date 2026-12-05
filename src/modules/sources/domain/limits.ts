@@ -11,6 +11,7 @@ export const SOURCE_LIMITS = {
   maxConcurrentJobsPerWorkspace: 3,
   jobLeaseDurationMs: 90_000,
   maxJobAttempts: 3,
+  maxEmbeddingChunksPerWorkspacePerDay: 500,
   parserVersion: "v1-unpdf",
 } as const;
 

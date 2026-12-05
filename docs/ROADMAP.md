@@ -14,6 +14,13 @@ Horizonte até 28/12/2026; datas são metas flexíveis, não prazos prometidos. 
 ## Execução por checkpoint
 Em cada fase: ler AGENTS e docs pertinentes + PROGRESS; inspecionar repo/git; listar plano curto e contratos; implementar vertical slice real; rodar gates; revisar diff e atualizar docs/PROGRESS; propor checkpoint Git (não fazer push/commit sem autorização, salvo autorização expressa prévia). Parar ao fim da fase e informar testes, mudanças, decisões, riscos e próximo passo. Se bloqueado por secret/serviço, entregar parte testável sem fingir sucesso e descrever configuração mínima. Não refatorar escopo não relacionado. Não adicionar funcionalidades sem aprovação.
 
+## Quality Gate permanente (estabelecido na Auditoria Corretiva Fases 0–3)
+Nenhuma fase do VERTEX poderá ser considerada **concluída** apenas porque o código compila, passa no lint ou renderiza a interface:
+1. **Integração real e persistência comprovadas:** toda funcionalidade obrigatória da fase deve operar contra persistência PostgreSQL real (migrations aplicadas via `pnpm db:migrate`) e fluxos HTTP/sessão reais — testes E2E não podem aceitar `503` como substituto de `401` nem substituir autenticação real por bypass.
+2. **Evidência verificável de ponta a ponta:** cada fase exige evidência de funcionamento dos fluxos críticos (cadastro/login/logout/sessão, proteção de rotas privadas, isolamento entre usuários e workspaces, persistência após recarga e ações principais do módulo), diferenciando claramente: **testes executados com sucesso**, **testes com falhas** e **testes bloqueados por dependências externas**.
+3. **Sem avanço com bloqueios críticos:** se houver bloqueio crítico em infraestrutura, banco ou autenticação em ambiente real (ex.: credenciais Neon/Vercel pendentes), o status da fase permanece explícito como **Parcial / Bloqueada por infraestrutura externa** e a fase seguinte permanece suspensa até o desbloqueio.
+4. **Higiene de mensagens em produção:** detalhes internos de configuração (nomes de variáveis de ambiente, `.env.local`, comandos de migração) ficam restritos ao ambiente de desenvolvimento ou diagnóstico administrativo, nunca expostos ao usuário final.
+
 ## Matriz de dependências e critérios mensuráveis (revisão Fase 0)
 
 | Fase | Pré-requisitos / Dependências | Critérios mensuráveis de saída (Definition of Done) |

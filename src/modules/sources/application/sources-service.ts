@@ -10,6 +10,7 @@ import {
   sourceChunks,
   sourceVersions,
   sources,
+  usageMetrics,
   workspaceAiSettings,
   type JobStage,
   type SourceStatus,
@@ -17,6 +18,7 @@ import {
 } from "@/server/db/schema";
 import type { PrivateBlobStorage } from "@/server/storage/private-blob";
 import type { EmbeddingProvider } from "@/server/ai/provider";
+import { formatUserSafeMessage } from "@/server/security/diagnostics";
 import { AppError } from "@/server/security/errors";
 import { SOURCE_LIMITS } from "../domain/limits";
 import {
@@ -78,20 +80,35 @@ function toSourceDTO(
   };
 }
 
-async function assertUserStorageQuota(
+export async function getRemainingUserStorageQuotaBytes(
   db: VertexDatabase,
   userId: string,
-  additionalBytes: number,
-): Promise<void> {
+  excludeSourceId?: string,
+): Promise<number> {
+  const conditions = [eq(sources.createdBy, userId), isNull(sources.deletedAt)];
+  if (excludeSourceId) {
+    conditions.push(sql`${sources.id} <> ${excludeSourceId}`);
+  }
+
   const result = await db
     .select({
       total: sql<number>`COALESCE(SUM(${sources.sizeBytes}), 0)::bigint`,
     })
     .from(sources)
-    .where(and(eq(sources.createdBy, userId), isNull(sources.deletedAt)));
+    .where(and(...conditions));
 
   const currentBytes = Number(result[0]?.total ?? 0);
-  if (currentBytes + additionalBytes > SOURCE_LIMITS.maxUserStorageBytes) {
+  return Math.max(0, SOURCE_LIMITS.maxUserStorageBytes - currentBytes);
+}
+
+export async function assertUserStorageQuota(
+  db: VertexDatabase,
+  userId: string,
+  additionalBytes: number,
+  excludeSourceId?: string,
+): Promise<void> {
+  const remainingBytes = await getRemainingUserStorageQuotaBytes(db, userId, excludeSourceId);
+  if (additionalBytes > remainingBytes) {
     throw new AppError(
       413,
       "PAYLOAD_TOO_LARGE",
@@ -100,13 +117,21 @@ async function assertUserStorageQuota(
   }
 }
 
+export const PROCESSING_SOURCE_STATUSES: SourceStatus[] = [
+  "uploaded_unverified",
+  "queued",
+  "extracting",
+  "chunking",
+  "indexing",
+];
+
 export async function listWorkspaceSources(
   db: VertexDatabase,
   params: {
     workspaceId: string;
     query?: string;
     type?: SourceType;
-    status?: SourceStatus;
+    status?: SourceStatus | "processing";
   },
 ): Promise<SourceDTO[]> {
   const conditions = [eq(sources.workspaceId, params.workspaceId), isNull(sources.deletedAt)];
@@ -114,7 +139,9 @@ export async function listWorkspaceSources(
   if (params.type) {
     conditions.push(eq(sources.type, params.type));
   }
-  if (params.status) {
+  if (params.status === "processing") {
+    conditions.push(inArray(sources.status, PROCESSING_SOURCE_STATUSES));
+  } else if (params.status) {
     conditions.push(eq(sources.status, params.status));
   }
   const q = params.query?.trim();
@@ -482,7 +509,40 @@ export async function confirmUploadedFileSource(
 
   if (blobMeta.sizeBytes > SOURCE_LIMITS.maxFileSizeBytes) {
     await storage.deletePrivate(version.blobKey);
+    await db
+      .update(sourceVersions)
+      .set({ sizeBytes: 0, blobKey: null, status: "failed", updatedAt: new Date() })
+      .where(eq(sourceVersions.id, version.id));
+    await db
+      .update(sources)
+      .set({
+        sizeBytes: 0,
+        status: "failed",
+        sanitizedError: "O arquivo enviado excede o limite permitido por fonte.",
+        updatedAt: new Date(),
+      })
+      .where(eq(sources.id, source.id));
     throw new AppError(413, "PAYLOAD_TOO_LARGE", "O arquivo enviado excede o limite permitido.");
+  }
+
+  try {
+    await assertUserStorageQuota(db, source.createdBy, blobMeta.sizeBytes, source.id);
+  } catch (quotaErr) {
+    await storage.deletePrivate(version.blobKey);
+    await db
+      .update(sourceVersions)
+      .set({ sizeBytes: 0, blobKey: null, status: "failed", updatedAt: new Date() })
+      .where(eq(sourceVersions.id, version.id));
+    await db
+      .update(sources)
+      .set({
+        sizeBytes: 0,
+        status: "failed",
+        sanitizedError: "Cota de armazenamento do usuário excedida.",
+        updatedAt: new Date(),
+      })
+      .where(eq(sources.id, source.id));
+    throw quotaErr;
   }
 
   return db.transaction(async (tx) => {
@@ -602,7 +662,7 @@ async function enqueueStageIfMissing(
  */
 export async function runSourceProcessingStep(
   db: VertexDatabase,
-  storage: PrivateBlobStorage,
+  storage: PrivateBlobStorage | null,
   embeddingProvider: EmbeddingProvider | null,
   params: {
     workspaceId: string;
@@ -614,6 +674,12 @@ export async function runSourceProcessingStep(
   finished: boolean;
   source: SourceDTO;
 }> {
+  const idCheck = sourceIdSchema.safeParse(params.sourceId);
+  if (!idCheck.success) {
+    throw new AppError(400, "BAD_REQUEST", "Identificador de fonte inválido.");
+  }
+  const safeSourceId = idCheck.data;
+
   const now = new Date();
   const leaseUntil = new Date(now.getTime() + SOURCE_LIMITS.jobLeaseDurationMs);
 
@@ -630,7 +696,10 @@ export async function runSourceProcessingStep(
     );
 
   if ((activeRunning[0]?.count ?? 0) >= SOURCE_LIMITS.maxConcurrentJobsPerWorkspace) {
-    const detail = await getWorkspaceSourceDetail(db, params);
+    const detail = await getWorkspaceSourceDetail(db, {
+      workspaceId: params.workspaceId,
+      sourceId: safeSourceId,
+    });
     return { progressed: false, finished: false, source: detail.source };
   }
 
@@ -642,7 +711,7 @@ export async function runSourceProcessingStep(
       .where(
         and(
           eq(processingJobs.workspaceId, params.workspaceId),
-          eq(processingJobs.sourceId, params.sourceId),
+          eq(processingJobs.sourceId, safeSourceId),
           or(
             and(eq(processingJobs.status, "queued"), lte(processingJobs.nextRunAt, now)),
             and(eq(processingJobs.status, "running"), lte(processingJobs.leaseUntil, now)),
@@ -718,6 +787,16 @@ export async function runSourceProcessingStep(
       if (!version.blobKey) {
         throw new AppError(400, "BAD_REQUEST", "Blob ausente para validação.");
       }
+      if (!storage) {
+        throw new AppError(
+          503,
+          "SERVICE_UNAVAILABLE",
+          formatUserSafeMessage(
+            "Armazenamento privado indisponível para validar esta fonte.",
+            "BLOB_READ_WRITE_TOKEN ausente",
+          ),
+        );
+      }
       const bytes = await storage.getPrivateBuffer(version.blobKey);
       if (!bytes) {
         throw new AppError(400, "BAD_REQUEST", "Arquivo não encontrado no armazenamento privado.");
@@ -726,8 +805,16 @@ export async function runSourceProcessingStep(
       try {
         validateFileMagicAndSafety(source.type, bytes);
       } catch (validationErr) {
-        // Arquivo inválido/perigoso em quarentena: excluir imediatamente do blob
+        // Arquivo inválido/perigoso em quarentena: excluir imediatamente do blob e liberar cota
         await storage.deletePrivate(version.blobKey);
+        await db
+          .update(sourceVersions)
+          .set({ sizeBytes: 0, blobKey: null, updatedAt: new Date() })
+          .where(eq(sourceVersions.id, version.id));
+        await db
+          .update(sources)
+          .set({ sizeBytes: 0, updatedAt: new Date() })
+          .where(eq(sources.id, source.id));
         throw validationErr;
       }
 
@@ -788,6 +875,16 @@ export async function runSourceProcessingStep(
     if (claimedJob.stage === "extract") {
       if (!version.blobKey) {
         throw new AppError(400, "BAD_REQUEST", "Blob ausente para extração.");
+      }
+      if (!storage) {
+        throw new AppError(
+          503,
+          "SERVICE_UNAVAILABLE",
+          formatUserSafeMessage(
+            "Armazenamento privado indisponível para extrair esta fonte.",
+            "BLOB_READ_WRITE_TOKEN ausente",
+          ),
+        );
       }
       const bytes = await storage.getPrivateBuffer(version.blobKey);
       if (!bytes) {
@@ -1031,9 +1128,31 @@ export async function runSourceProcessingStep(
         )
         .orderBy(asc(sourceChunks.ordinal));
 
+      const todayBucket = new Date().toISOString().slice(0, 10);
+      const [currentUsage] = await db
+        .select({ count: usageMetrics.count })
+        .from(usageMetrics)
+        .where(
+          and(
+            eq(usageMetrics.workspaceId, params.workspaceId),
+            eq(usageMetrics.userId, source.createdBy),
+            eq(usageMetrics.bucketDate, todayBucket),
+            eq(usageMetrics.metric, "ai_embedding_chunks"),
+          ),
+        )
+        .limit(1);
+
+      const usedToday = Number(currentUsage?.count ?? 0);
+      const remainingBudget = Math.max(
+        0,
+        SOURCE_LIMITS.maxEmbeddingChunksPerWorkspacePerDay - usedToday,
+      );
+      const chunksToEmbed = chunks.slice(0, remainingBudget);
+
+      let embeddedCount = 0;
       const batchSize = 16;
-      for (let i = 0; i < chunks.length; i += batchSize) {
-        const batch = chunks.slice(i, i + batchSize);
+      for (let i = 0; i < chunksToEmbed.length; i += batchSize) {
+        const batch = chunksToEmbed.slice(i, i + batchSize);
         const vectors = await embeddingProvider.embedBatch(batch.map((c) => c.text));
         for (let j = 0; j < batch.length; j += 1) {
           const chunk = batch[j]!;
@@ -1052,7 +1171,33 @@ export async function runSourceProcessingStep(
               embedding: vec,
             })
             .onConflictDoNothing();
+          embeddedCount += 1;
         }
+      }
+
+      if (embeddedCount > 0) {
+        await db
+          .insert(usageMetrics)
+          .values({
+            workspaceId: params.workspaceId,
+            userId: source.createdBy,
+            bucketDate: todayBucket,
+            metric: "ai_embedding_chunks",
+            count: embeddedCount,
+            updatedAt: new Date(),
+          })
+          .onConflictDoUpdate({
+            target: [
+              usageMetrics.workspaceId,
+              usageMetrics.userId,
+              usageMetrics.bucketDate,
+              usageMetrics.metric,
+            ],
+            set: {
+              count: sql`${usageMetrics.count} + ${embeddedCount}`,
+              updatedAt: new Date(),
+            },
+          });
       }
 
       await db
@@ -1106,7 +1251,7 @@ export async function runSourceProcessingStep(
 
 export async function runAllSourceStepsUntilPause(
   db: VertexDatabase,
-  storage: PrivateBlobStorage,
+  storage: PrivateBlobStorage | null,
   embeddingProvider: EmbeddingProvider | null,
   params: { workspaceId: string; sourceId: string; requestId: string; maxSteps?: number },
 ): Promise<SourceDTO> {
@@ -1240,7 +1385,7 @@ export async function reprocessSource(
 
 export async function deleteWorkspaceSource(
   db: VertexDatabase,
-  storage: PrivateBlobStorage,
+  storage: PrivateBlobStorage | null,
   params: { workspaceId: string; sourceId: string; userId: string; requestId: string },
 ): Promise<void> {
   const idCheck = sourceIdSchema.safeParse(params.sourceId);
@@ -1274,11 +1419,26 @@ export async function deleteWorkspaceSource(
       ),
     );
 
-  // Limpa blobs privados antes/junto do tombstone
-  for (const v of versions) {
-    if (v.blobKey) {
-      await storage.deletePrivate(v.blobKey);
-    }
+  // Limpa blobs privados antes/junto do tombstone (nunca silencia blob órfão se storage indisponível)
+  const blobKeys = versions
+    .map((v) => v.blobKey)
+    .filter((key): key is string => Boolean(key));
+
+  if (blobKeys.length > 0 && !storage) {
+    throw new AppError(
+      503,
+      "SERVICE_UNAVAILABLE",
+      formatUserSafeMessage(
+        "Não foi possível remover os arquivos privados desta fonte no momento. Tente novamente em instantes.",
+        "BLOB_READ_WRITE_TOKEN ausente ao excluir fonte com blob privado",
+      ),
+    );
+  }
+
+  let blobsRemoved = 0;
+  for (const blobKey of blobKeys) {
+    await storage!.deletePrivate(blobKey);
+    blobsRemoved += 1;
   }
 
   const now = new Date();
@@ -1287,6 +1447,16 @@ export async function deleteWorkspaceSource(
       .delete(sourceChunks)
       .where(
         and(eq(sourceChunks.workspaceId, params.workspaceId), eq(sourceChunks.sourceId, source.id)),
+      );
+
+    await tx
+      .update(sourceVersions)
+      .set({ rawText: null, blobKey: null, updatedAt: now })
+      .where(
+        and(
+          eq(sourceVersions.workspaceId, params.workspaceId),
+          eq(sourceVersions.sourceId, source.id),
+        ),
       );
 
     await tx
@@ -1324,7 +1494,7 @@ export async function deleteWorkspaceSource(
       resourceType: "source",
       resourceId: source.id,
       requestId: params.requestId,
-      metadata: { blobsRemoved: versions.filter((v) => Boolean(v.blobKey)).length },
+      metadata: { blobsRemoved },
     });
   });
 }

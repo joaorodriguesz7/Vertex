@@ -21,7 +21,7 @@ import type { QualityPreference } from "@/engines/spatial-3d/types";
 interface WorkspaceSettingsViewProps {
   workspace: WorkspaceDTO;
   capabilities: {
-    blobConfigured: boolean;
+    storageMode: "vercel-blob" | "local-dev" | "unavailable";
     aiConfigured: boolean;
   };
   initialAiSettings: WorkspaceAiSettingsDTO;
@@ -252,11 +252,24 @@ export function WorkspaceSettingsView({
         </p>
 
         <div className="flex flex-wrap gap-2">
-          <Badge tone={capabilities.blobConfigured ? "success" : "neutral"}>
-            Storage privado: {capabilities.blobConfigured ? "Vercel Blob ativo" : "fallback local (dev)"}
+          <Badge
+            tone={
+              capabilities.storageMode === "vercel-blob"
+                ? "success"
+                : capabilities.storageMode === "local-dev"
+                  ? "neutral"
+                  : "warning"
+            }
+          >
+            Armazenamento de arquivos:{" "}
+            {capabilities.storageMode === "vercel-blob"
+              ? "ativo (privado)"
+              : capabilities.storageMode === "local-dev"
+                ? "armazenamento local (dev)"
+                : "indisponível (texto colado ativo)"}
           </Badge>
           <Badge tone={capabilities.aiConfigured ? "success" : "neutral"}>
-            Chave Gemini: {capabilities.aiConfigured ? "configurada" : "ausente"}
+            Geração IA: {capabilities.aiConfigured ? "disponível" : "indisponível no ambiente"}
           </Badge>
           <Badge>
             Cota IA hoje: {aiSettings.dailyQuestionsUsed}/{aiSettings.dailyQuestionsLimit}

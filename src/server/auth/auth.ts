@@ -1,7 +1,11 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
-import { getDb, isDatabaseConfigured, schema } from "@/server/db/client";
+import { getDb, isDatabaseConfigured, schema, type VertexDatabase } from "@/server/db/client";
+import {
+  formatUserSafeMessage,
+  isLocalTestModeAllowed,
+} from "@/server/security/diagnostics";
 import { AppError } from "@/server/security/errors";
 
 export function isAuthConfigured(): boolean {
@@ -11,26 +15,95 @@ export function isAuthConfigured(): boolean {
   );
 }
 
-type BetterAuthInstance = ReturnType<typeof createAuthInstance>;
-
-function createAuthInstance() {
-  const db = getDb();
-  const secret = process.env.BETTER_AUTH_SECRET?.trim();
-  const baseURL = process.env.BETTER_AUTH_URL?.trim() || "http://localhost:3000";
-
-  if (!secret || secret.length < 32) {
-    throw new AppError(
-      503,
-      "SERVICE_UNAVAILABLE",
-      "BETTER_AUTH_SECRET ausente ou menor que 32 caracteres.",
-    );
+export function resolveAuthBaseUrl(): string {
+  const explicit = process.env.BETTER_AUTH_URL?.trim();
+  if (explicit) {
+    return explicit.replace(/\/+$/, "");
   }
+  const vercelProd = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (vercelProd) {
+    return vercelProd.startsWith("http") ? vercelProd.replace(/\/+$/, "") : `https://${vercelProd}`;
+  }
+  const vercelPreview = process.env.VERCEL_URL?.trim();
+  if (vercelPreview) {
+    return vercelPreview.startsWith("http")
+      ? vercelPreview.replace(/\/+$/, "")
+      : `https://${vercelPreview}`;
+  }
+  return "http://localhost:3000";
+}
+
+function buildTrustedOrigins(baseURL: string): string[] {
+  const origins = new Set<string>();
+  const candidates = [
+    baseURL,
+    process.env.BETTER_AUTH_URL?.trim(),
+    process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim()
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL.trim().replace(/^https?:\/\//, "")}`
+      : undefined,
+    process.env.VERCEL_URL?.trim()
+      ? `https://${process.env.VERCEL_URL.trim().replace(/^https?:\/\//, "")}`
+      : undefined,
+  ];
+
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    try {
+      origins.add(new URL(candidate).origin);
+    } catch {
+      // ignora URL malformada
+    }
+  }
+
+  // Permite alternância localhost <-> 127.0.0.1 apenas quando a baseURL configurada é local
+  try {
+    const parsed = new URL(baseURL);
+    if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") {
+      const portSegment = parsed.port ? `:${parsed.port}` : "";
+      origins.add(`${parsed.protocol}//localhost${portSegment}`);
+      origins.add(`${parsed.protocol}//127.0.0.1${portSegment}`);
+    }
+  } catch {
+    // ignora
+  }
+
+  return Array.from(origins);
+}
+
+function shouldUseSecureCookies(baseURL: string): boolean {
+  // Piso de segurança inegociável na Vercel: cookies sempre Secure
+  if (process.env.VERCEL === "1" || process.env.VERCEL === "true") {
+    return true;
+  }
+  try {
+    const parsed = new URL(baseURL);
+    if (parsed.protocol === "https:") {
+      return true;
+    }
+    if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") {
+      return false;
+    }
+  } catch {
+    // fallback seguro abaixo
+  }
+  return process.env.NODE_ENV === "production";
+}
+
+export function createAuthForDatabase(options: {
+  db: VertexDatabase;
+  secret: string;
+  baseURL?: string;
+  enableNextCookiesPlugin?: boolean;
+}) {
+  const baseURL = (options.baseURL ?? resolveAuthBaseUrl()).replace(/\/+$/, "");
+  const useSecureCookies = shouldUseSecureCookies(baseURL);
 
   return betterAuth({
     appName: "VERTEX",
     baseURL,
-    secret,
-    database: drizzleAdapter(db, {
+    trustedOrigins: buildTrustedOrigins(baseURL),
+    secret: options.secret,
+    database: drizzleAdapter(options.db, {
       provider: "pg",
       schema: {
         user: schema.user,
@@ -48,25 +121,56 @@ function createAuthInstance() {
       expiresIn: 60 * 60 * 24 * 7, // 7 dias
       updateAge: 60 * 60 * 24, // renova a cada 24h
     },
+    ...(process.env.VERTEX_E2E_RELAX_RATE_LIMIT === "1" && isLocalTestModeAllowed()
+      ? {
+          rateLimit: {
+            enabled: false,
+          },
+        }
+      : {}),
     advanced: {
-      useSecureCookies: process.env.NODE_ENV === "production",
+      useSecureCookies,
       defaultCookieAttributes: {
         httpOnly: true,
         sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
+        secure: useSecureCookies,
       },
     },
-    plugins: [nextCookies()],
+    plugins: options.enableNextCookiesPlugin === false ? [] : [nextCookies()],
   });
 }
 
+type BetterAuthInstance = ReturnType<typeof createAuthForDatabase>;
+
+function createAuthInstance(): BetterAuthInstance {
+  const db = getDb();
+  const secret = process.env.BETTER_AUTH_SECRET?.trim();
+  const baseURL = resolveAuthBaseUrl();
+
+  if (!secret || secret.length < 32) {
+    throw new AppError(
+      503,
+      "SERVICE_UNAVAILABLE",
+      formatUserSafeMessage(
+        "Serviço de autenticação temporariamente indisponível.",
+        "BETTER_AUTH_SECRET ausente ou menor que 32 caracteres",
+      ),
+    );
+  }
+
+  return createAuthForDatabase({ db, secret, baseURL });
+}
+
 let cachedAuth: BetterAuthInstance | null = null;
+let cachedAuthKey: string | null = null;
 
 export function getAuth(): BetterAuthInstance {
-  if (cachedAuth) {
+  const currentKey = `${process.env.DATABASE_URL ?? ""}|${resolveAuthBaseUrl()}`;
+  if (cachedAuth && cachedAuthKey === currentKey) {
     return cachedAuth;
   }
   cachedAuth = createAuthInstance();
+  cachedAuthKey = currentKey;
   return cachedAuth;
 }
 
@@ -81,17 +185,21 @@ export async function getOptionalSession(requestHeaders: Headers): Promise<Authe
     return null;
   }
 
-  const auth = getAuth();
-  const result = await auth.api.getSession({ headers: requestHeaders });
-  if (!result?.user) {
+  try {
+    const auth = getAuth();
+    const result = await auth.api.getSession({ headers: requestHeaders });
+    if (!result?.user) {
+      return null;
+    }
+
+    return {
+      id: result.user.id,
+      name: result.user.name,
+      email: result.user.email,
+    };
+  } catch {
     return null;
   }
-
-  return {
-    id: result.user.id,
-    name: result.user.name,
-    email: result.user.email,
-  };
 }
 
 export async function requireSession(requestHeaders: Headers): Promise<AuthenticatedUser> {
@@ -99,7 +207,10 @@ export async function requireSession(requestHeaders: Headers): Promise<Authentic
     throw new AppError(
       503,
       "SERVICE_UNAVAILABLE",
-      "Autenticação e banco de dados não configurados neste ambiente.",
+      formatUserSafeMessage(
+        "Serviço de autenticação temporariamente indisponível.",
+        "configure DATABASE_URL e BETTER_AUTH_SECRET em .env.local",
+      ),
     );
   }
 

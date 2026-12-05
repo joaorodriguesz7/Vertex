@@ -249,7 +249,14 @@ function CreateEdgeForm({
             id="edge-from"
             required
             value={fromNodeId}
-            onChange={(e) => setFromNodeId(e.target.value)}
+            onChange={(e) => {
+              const nextFrom = e.target.value;
+              setFromNodeId(nextFrom);
+              if (nextFrom === toNodeId) {
+                const fallbackTo = nodes.find((n) => n.id !== nextFrom)?.id ?? "";
+                setToNodeId(fallbackTo);
+              }
+            }}
             className="h-10 w-full rounded-[var(--radius-control)] border border-border-control bg-surface px-3 text-sm text-fg"
           >
             {nodes.map((n) => (

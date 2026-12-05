@@ -10,6 +10,7 @@ import { logServerEvent } from "@/server/security/logger";
 import { getPrivateBlobStorage } from "@/server/storage/private-blob";
 import { SOURCE_LIMITS } from "@/modules/sources/domain/limits";
 import { sourceIdSchema } from "@/modules/sources/domain/types";
+import { assertUserStorageQuota } from "@/modules/sources/application/sources-service";
 
 interface RouteContext {
   params: Promise<{ workspaceId: string; sourceId: string }>;
@@ -56,6 +57,14 @@ export async function PUT(request: Request, context: RouteContext) {
       throw new AppError(404, "NOT_FOUND", "Fonte não encontrada.");
     }
 
+    if (source.status !== "pending_upload") {
+      throw new AppError(
+        409,
+        "CONFLICT",
+        "Esta fonte não está aguardando envio de arquivo.",
+      );
+    }
+
     const [version] = await db
       .select()
       .from(sourceVersions)
@@ -80,6 +89,8 @@ export async function PUT(request: Request, context: RouteContext) {
     if (bytes.byteLength > SOURCE_LIMITS.maxFileSizeBytes) {
       throw new AppError(413, "PAYLOAD_TOO_LARGE", "Arquivo excede o limite permitido.");
     }
+
+    await assertUserStorageQuota(db, source.createdBy, bytes.byteLength, source.id);
 
     const storage = getPrivateBlobStorage();
     await storage.putPrivate(version.blobKey, bytes, version.mimeType);

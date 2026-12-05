@@ -42,9 +42,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "pnpm start -p 3100 -H 127.0.0.1",
+    command: "node tests/e2e/helpers/start-e2e-stack.mjs",
     url: "http://127.0.0.1:3100/api/health",
-    reuseExistingServer: !process.env.CI,
-    timeout: 60000,
+    reuseExistingServer: Boolean(process.env.PLAYWRIGHT_BASE_URL),
+    timeout: 90000,
   },
 });

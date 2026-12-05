@@ -5,6 +5,7 @@ import { createRequestId, toErrorResponse } from "@/server/security/errors";
 import { assertSameOrigin } from "@/server/security/origin-guard";
 import { logServerEvent } from "@/server/security/logger";
 import { DrizzleWorkspaceRepository } from "@/modules/workspaces/infrastructure/drizzle-workspace-repository";
+import { getOptionalPrivateBlobStorage } from "@/server/storage/private-blob";
 import {
   deleteWorkspaceUseCase,
   getWorkspaceUseCase,
@@ -104,7 +105,7 @@ export async function DELETE(request: Request, context: RouteContext) {
     assertSameOrigin(request);
     const user = await requireSession(request.headers);
     const { workspaceId } = await context.params;
-    const repo = new DrizzleWorkspaceRepository(getDb());
+    const repo = new DrizzleWorkspaceRepository(getDb(), getOptionalPrivateBlobStorage());
     await deleteWorkspaceUseCase(repo, {
       userId: user.id,
       workspaceId,

@@ -5,7 +5,7 @@ import { requireWorkspaceAccess } from "@/server/security/workspace-guard";
 import { createRequestId, toErrorResponse } from "@/server/security/errors";
 import { assertSameOrigin } from "@/server/security/origin-guard";
 import { logServerEvent } from "@/server/security/logger";
-import { getPrivateBlobStorage } from "@/server/storage/private-blob";
+import { getOptionalPrivateBlobStorage } from "@/server/storage/private-blob";
 import { createOptionalEmbeddingProvider } from "@/server/ai/provider";
 import type { SourceStatus, SourceType } from "@/server/db/schema";
 import {
@@ -48,10 +48,12 @@ export async function GET(request: Request, context: RouteContext) {
     const rawStatus = searchParams.get("status");
 
     const type = rawType && VALID_TYPES.has(rawType as SourceType) ? (rawType as SourceType) : undefined;
-    const status =
-      rawStatus && VALID_STATUSES.has(rawStatus as SourceStatus)
-        ? (rawStatus as SourceStatus)
-        : undefined;
+    const status: SourceStatus | "processing" | undefined =
+      rawStatus === "processing"
+        ? "processing"
+        : rawStatus && VALID_STATUSES.has(rawStatus as SourceStatus)
+          ? (rawStatus as SourceStatus)
+          : undefined;
 
     const list = await listWorkspaceSources(db, { workspaceId, query: q, type, status });
 
@@ -104,8 +106,8 @@ export async function POST(request: Request, context: RouteContext) {
       requestId,
     });
 
-    // Processa imediatamente as etapas curtas do texto colado
-    const storage = getPrivateBlobStorage();
+    // Processa imediatamente as etapas curtas do texto colado (não depende de Blob)
+    const storage = getOptionalPrivateBlobStorage();
     const embeddingProvider = createOptionalEmbeddingProvider();
     const finalSource = await runAllSourceStepsUntilPause(db, storage, embeddingProvider, {
       workspaceId,

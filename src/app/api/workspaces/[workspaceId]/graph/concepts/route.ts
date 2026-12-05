@@ -28,7 +28,7 @@ export async function POST(request: Request, context: RouteContext) {
       requestId,
     });
 
-    const body = (await request.json()) as CreateConceptInput;
+    const body = (await request.json().catch(() => null)) as CreateConceptInput;
     const created = await createWorkspaceConcept(db, {
       workspaceId,
       userId: user.id,

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { requireSession } from "@/server/auth/auth";
 import { getDb } from "@/server/db/client";
 import { requireWorkspaceAccess } from "@/server/security/workspace-guard";
@@ -34,10 +35,14 @@ export async function GET(request: Request, context: RouteContext) {
     const conversationId = searchParams.get("conversationId");
 
     if (conversationId) {
+      const validConvId = z
+        .string()
+        .uuid("Identificador de conversa inválido.")
+        .parse(conversationId);
       const msgs = await getConversationMessages(db, {
         workspaceId,
         userId: user.id,
-        conversationId,
+        conversationId: validConvId,
       });
       return NextResponse.json(
         { data: { messages: msgs }, requestId },

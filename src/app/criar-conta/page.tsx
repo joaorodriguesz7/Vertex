@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { getOptionalSession, isAuthConfigured } from "@/server/auth/auth";
+import { isDevDiagnosticsEnabled } from "@/server/security/diagnostics";
 import { AuthForm } from "@/modules/workspaces/ui/auth-form";
 
 export const dynamic = "force-dynamic";
@@ -13,5 +14,11 @@ export default async function SignUpPage() {
       redirect("/workspaces");
     }
   }
-  return <AuthForm mode="sign-up" authConfigured={configured} />;
+  return (
+    <AuthForm
+      mode="sign-up"
+      authConfigured={configured}
+      showDevDiagnostics={isDevDiagnosticsEnabled()}
+    />
+  );
 }

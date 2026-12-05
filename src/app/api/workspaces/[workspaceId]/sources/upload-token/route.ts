@@ -1,14 +1,20 @@
 import { NextResponse } from "next/server";
+import { and, eq, isNull } from "drizzle-orm";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { requireSession } from "@/server/auth/auth";
 import { getDb } from "@/server/db/client";
+import { sources, sourceVersions } from "@/server/db/schema";
 import { requireWorkspaceAccess } from "@/server/security/workspace-guard";
 import { AppError, createRequestId, toErrorResponse } from "@/server/security/errors";
 import { assertSameOrigin } from "@/server/security/origin-guard";
 import { logServerEvent } from "@/server/security/logger";
-import { isVercelBlobConfigured } from "@/server/storage/private-blob";
+import { formatUserSafeMessage } from "@/server/security/diagnostics";
+import { isPrivateFileUploadAvailable, isVercelBlobConfigured } from "@/server/storage/private-blob";
 import { ALLOWED_SOURCE_MIME_TYPES, SOURCE_LIMITS } from "@/modules/sources/domain/limits";
-import { reserveFileSourceUpload } from "@/modules/sources/application/sources-service";
+import {
+  getRemainingUserStorageQuotaBytes,
+  reserveFileSourceUpload,
+} from "@/modules/sources/application/sources-service";
 
 interface RouteContext {
   params: Promise<{ workspaceId: string }>;
@@ -37,7 +43,10 @@ export async function POST(request: Request, context: RouteContext) {
         throw new AppError(
           503,
           "SERVICE_UNAVAILABLE",
-          "Vercel Blob privado não configurado neste ambiente.",
+          formatUserSafeMessage(
+            "O armazenamento privado de arquivos está temporariamente indisponível.",
+            "BLOB_READ_WRITE_TOKEN não configurada",
+          ),
         );
       }
 
@@ -63,11 +72,66 @@ export async function POST(request: Request, context: RouteContext) {
             throw new AppError(403, "FORBIDDEN", "Caminho de upload fora do escopo do workspace.");
           }
 
+          // Exige reserva transacional ativa (pending_upload) exatamente para este pathname
+          const [reservedRow] = await db
+            .select({
+              sourceId: sources.id,
+              createdBy: sources.createdBy,
+              mimeType: sourceVersions.mimeType,
+            })
+            .from(sourceVersions)
+            .innerJoin(
+              sources,
+              and(
+                eq(sourceVersions.workspaceId, sources.workspaceId),
+                eq(sourceVersions.sourceId, sources.id),
+              ),
+            )
+            .where(
+              and(
+                eq(sourceVersions.workspaceId, workspaceId),
+                eq(sourceVersions.blobKey, pathname),
+                eq(sources.status, "pending_upload"),
+                isNull(sources.deletedAt),
+              ),
+            )
+            .limit(1);
+
+          if (!reservedRow) {
+            throw new AppError(
+              403,
+              "FORBIDDEN",
+              "Nenhuma reserva de upload pendente encontrada para este arquivo.",
+            );
+          }
+
+          const remainingQuotaBytes = await getRemainingUserStorageQuotaBytes(
+            db,
+            reservedRow.createdBy,
+            reservedRow.sourceId,
+          );
+          if (remainingQuotaBytes <= 0) {
+            throw new AppError(
+              413,
+              "PAYLOAD_TOO_LARGE",
+              "Cota de armazenamento do usuário excedida. Exclua fontes antigas para liberar espaço.",
+            );
+          }
+
           return {
-            allowedContentTypes: [...ALLOWED_SOURCE_MIME_TYPES],
-            maximumSizeInBytes: SOURCE_LIMITS.maxFileSizeBytes,
+            allowedContentTypes: [
+              reservedRow.mimeType &&
+              (ALLOWED_SOURCE_MIME_TYPES as readonly string[]).includes(reservedRow.mimeType)
+                ? reservedRow.mimeType
+                : ALLOWED_SOURCE_MIME_TYPES[0],
+            ],
+            maximumSizeInBytes: Math.min(SOURCE_LIMITS.maxFileSizeBytes, remainingQuotaBytes),
             addRandomSuffix: false,
-            tokenPayload: JSON.stringify({ workspaceId, userId: user.id }),
+            tokenPayload: JSON.stringify({
+              workspaceId,
+              userId: user.id,
+              sourceId: reservedRow.sourceId,
+            }),
           };
         },
         onUploadCompleted: async () => {
@@ -89,26 +153,29 @@ export async function POST(request: Request, context: RouteContext) {
       requestId,
     });
 
+    const uploadMode = isVercelBlobConfigured()
+      ? "vercel-blob"
+      : isPrivateFileUploadAvailable()
+        ? "local-direct"
+        : "unavailable";
+
+    if (uploadMode === "unavailable") {
+      throw new AppError(
+        503,
+        "SERVICE_UNAVAILABLE",
+        formatUserSafeMessage(
+          "O envio de arquivos privados está temporariamente indisponível neste ambiente. Você ainda pode adicionar fontes via texto colado.",
+          "configure BLOB_READ_WRITE_TOKEN para habilitar upload de arquivos em produção",
+        ),
+      );
+    }
+
     const reserved = await reserveFileSourceUpload(db, {
       workspaceId,
       userId: user.id,
       input: body,
       requestId,
     });
-
-    const uploadMode = isVercelBlobConfigured()
-      ? "vercel-blob"
-      : process.env.NODE_ENV === "production"
-        ? "unavailable"
-        : "local-direct";
-
-    if (uploadMode === "unavailable") {
-      throw new AppError(
-        503,
-        "SERVICE_UNAVAILABLE",
-        "Armazenamento privado indisponível: configure BLOB_READ_WRITE_TOKEN.",
-      );
-    }
 
     logServerEvent({
       requestId,

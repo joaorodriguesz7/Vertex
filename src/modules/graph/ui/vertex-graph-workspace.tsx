@@ -70,6 +70,12 @@ const SpatialGraphCanvas = dynamic(
 );
 
 const ALL_KINDS: readonly GraphNodeKind[] = ["source", "concept", "note", "document", "canvas"];
+const MODE_LABELS: Record<GraphExplorationMode, string> = {
+  universe: "Universo",
+  cluster: "Clusters",
+  focus: "Foco",
+  path: "Caminho",
+};
 
 interface VertexGraphWorkspaceProps {
   workspaceId: string;
@@ -104,8 +110,17 @@ export function VertexGraphWorkspace({
   const [edgeDialogFromNodeId, setEdgeDialogFromNodeId] = React.useState<string | null>(null);
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [statusMessage, setStatusMessage] = React.useState<string>("");
+  const [actionError, setActionError] = React.useState<string | null>(null);
   const [liveTelemetry, setLiveTelemetry] = React.useState<TelemetrySnapshot | null>(null);
   const [mutatingEdgeId, setMutatingEdgeId] = React.useState<string | null>(null);
+
+  const handleContextLost = React.useCallback((reason: string) => {
+    setWebglError(reason);
+  }, []);
+
+  const handleContextRestored = React.useCallback(() => {
+    setWebglError(null);
+  }, []);
 
   // Store discreto do motor espacial
   const cameraState = useGraphStore((s) => s.cameraState);
@@ -285,12 +300,16 @@ export function VertexGraphWorkspace({
       return json.data;
     },
     onSuccess: async (data) => {
+      setActionError(null);
       await invalidateGraph();
       setStatusMessage(
         data.proposedEdges > 0 || data.createdConcepts > 0
           ? `Análise concluída: ${data.createdConcepts} conceito(s) e ${data.proposedEdges} sugestão(ões) com evidência.`
           : `Análise concluída em ${data.analyzedChunks} trecho(s): nenhum novo vínculo sugerido.`,
       );
+    },
+    onError: (err: Error) => {
+      setActionError(err.message);
     },
   });
 
@@ -363,10 +382,14 @@ export function VertexGraphWorkspace({
       return payload.status;
     },
     onSuccess: async (status) => {
+      setActionError(null);
       await invalidateGraph();
       setStatusMessage(
         status === "confirmed" ? "Relação aprovada e confirmada." : "Sugestão rejeitada.",
       );
+    },
+    onError: (err: Error) => {
+      setActionError(err.message);
     },
     onSettled: () => setMutatingEdgeId(null),
   });
@@ -383,8 +406,12 @@ export function VertexGraphWorkspace({
       }
     },
     onSuccess: async () => {
+      setActionError(null);
       await invalidateGraph();
       setStatusMessage("Vínculo removido do Graph.");
+    },
+    onError: (err: Error) => {
+      setActionError(err.message);
     },
     onSettled: () => setMutatingEdgeId(null),
   });
@@ -511,7 +538,7 @@ export function VertexGraphWorkspace({
     if (nextMode === "focus" && !selectedNodeId && snapshot.nodes[0]) {
       handleSelectNode(snapshot.nodes[0].id);
     }
-    setStatusMessage(`Modo de exploração alterado para ${nextMode}.`);
+    setStatusMessage(`Modo de exploração alterado para ${MODE_LABELS[nextMode]}.`);
   };
 
   const showAccessibleFallback = Boolean(webglError) || accessibleListOpen;
@@ -521,7 +548,7 @@ export function VertexGraphWorkspace({
     return (
       <div
         ref={containerRef}
-        className="flex h-[calc(100dvh-3.5rem)] w-full flex-col items-center justify-center bg-graph-bg px-6 text-center text-[#F5F5F7]"
+        className="flex h-[calc(100dvh-3.5rem-4rem)] w-full flex-col items-center justify-center bg-graph-bg px-6 text-center text-[#F5F5F7] sm:h-[calc(100dvh-3.5rem)]"
       >
         <div className="max-w-lg space-y-5 rounded-[var(--radius-dialog)] border border-[#26364D] bg-[#14233A]/80 p-8 shadow-xl">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[#3D4E68] bg-[#0F172A] text-[#8EB7FF]">
@@ -590,6 +617,29 @@ export function VertexGraphWorkspace({
         {statusMessage}
       </div>
 
+      {actionError || snapshotQuery.isError ? (
+        <div
+          role="alert"
+          className="pointer-events-auto absolute right-3 bottom-16 left-3 z-30 flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-danger/60 bg-[#2A1418]/95 px-3.5 py-2 text-xs text-[#FFDAD6] shadow-lg backdrop-blur-md sm:right-auto sm:bottom-16 sm:left-3 sm:max-w-md"
+        >
+          <span>
+            {actionError ??
+              (snapshotQuery.error instanceof Error
+                ? snapshotQuery.error.message
+                : "Falha ao atualizar os dados do Graph.")}
+          </span>
+          {actionError ? (
+            <button
+              type="button"
+              onClick={() => setActionError(null)}
+              className="shrink-0 font-mono text-[10px] underline hover:text-white"
+            >
+              Fechar
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {/* Cena 3D WebGL2 real OU Lista acessível (fallback honesto sem grafo 2D falso) */}
       <div className="relative flex-1 overflow-hidden">
         {showAccessibleFallback ? (
@@ -634,8 +684,8 @@ export function VertexGraphWorkspace({
             onSelectNode={handleSelectNode}
             onSelectCluster={handleSelectCluster}
             onTelemetryUpdate={setLiveTelemetry}
-            onContextLost={(reason) => setWebglError(reason)}
-            onContextRestored={() => setWebglError(null)}
+            onContextLost={handleContextLost}
+            onContextRestored={handleContextRestored}
             renderKey={canvasRenderKey}
           />
         ) : (
@@ -765,6 +815,9 @@ export function VertexGraphWorkspace({
                     type="button"
                     disabled={discoverMutation.isPending}
                     onClick={() => discoverMutation.mutate()}
+                    aria-label={
+                      discoverMutation.isPending ? "Analisando vínculos" : "Descobrir vínculos"
+                    }
                     title="Analisar trechos reais do workspace e sugerir conceitos/vínculos com evidência"
                     className="inline-flex h-[36px] items-center gap-1.5 rounded-[var(--radius-control)] border border-[#3D4E68]/85 bg-[#0F172A]/88 px-2.5 text-xs font-medium text-[#DCE8FF] backdrop-blur-md transition-colors hover:border-[#8EB7FF] hover:text-white disabled:opacity-50"
                   >

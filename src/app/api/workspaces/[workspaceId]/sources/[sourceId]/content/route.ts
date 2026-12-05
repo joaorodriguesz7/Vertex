@@ -48,6 +48,20 @@ export async function GET(request: Request, context: RouteContext) {
       throw new AppError(404, "NOT_FOUND", "Fonte não encontrada.");
     }
 
+    // Nunca entrega binários em quarentena/não verificados, rejeitados ou cancelados
+    if (
+      source.status === "pending_upload" ||
+      source.status === "uploaded_unverified" ||
+      source.status === "failed" ||
+      source.status === "cancelled"
+    ) {
+      throw new AppError(
+        409,
+        "CONFLICT",
+        "Esta fonte ainda está em validação de segurança ou indisponível para leitura.",
+      );
+    }
+
     const [version] = await db
       .select()
       .from(sourceVersions)
@@ -88,9 +102,29 @@ export async function GET(request: Request, context: RouteContext) {
         if (!head) {
           throw new AppError(404, "NOT_FOUND", "Arquivo privado não encontrado.");
         }
+        if (head.sizeBytes === 0 || start >= head.sizeBytes) {
+          return new NextResponse(null, {
+            status: 416,
+            headers: {
+              "content-range": `bytes */${head.sizeBytes}`,
+              "cache-control": "private, no-store",
+              "x-request-id": requestId,
+            },
+          });
+        }
         const end = match[2]
           ? Math.min(Number.parseInt(match[2], 10), head.sizeBytes - 1)
           : Math.min(start + 1024 * 1024 - 1, head.sizeBytes - 1);
+        if (end < start) {
+          return new NextResponse(null, {
+            status: 416,
+            headers: {
+              "content-range": `bytes */${head.sizeBytes}`,
+              "cache-control": "private, no-store",
+              "x-request-id": requestId,
+            },
+          });
+        }
 
         const slice = await storage.getPrivateSlice(version.blobKey, start, end);
         if (!slice) {

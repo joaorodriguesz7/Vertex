@@ -1,6 +1,10 @@
 import { embed, embedMany, streamText } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import { formatUserSafeMessage } from "@/server/security/diagnostics";
 import { AppError } from "@/server/security/errors";
+
+/** Dimensão fixa correspondente à coluna `chunk_embeddings.embedding vector(768)` no PostgreSQL. */
+export const EMBEDDING_VECTOR_DIMENSIONS = 768;
 
 export interface StreamGenerationInput {
   system: string;
@@ -42,8 +46,13 @@ export function getAiRuntimeStatus(): AiRuntimeStatus {
   const apiKeyConfigured = Boolean(process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim());
   const generationModel = process.env.AI_GENERATION_MODEL?.trim() || null;
   const embeddingModel = process.env.AI_EMBEDDING_MODEL?.trim() || null;
-  const rawDim = Number.parseInt(process.env.AI_EMBEDDING_DIMENSIONS ?? "768", 10);
-  const embeddingDimensions = Number.isFinite(rawDim) && rawDim > 0 && rawDim <= 3072 ? rawDim : 768;
+  const rawDim = Number.parseInt(
+    process.env.AI_EMBEDDING_DIMENSIONS ?? String(EMBEDDING_VECTOR_DIMENSIONS),
+    10,
+  );
+  // Garante aderência estrita à coluna vector(768) do schema atual para evitar erro SQL em runtime
+  const embeddingDimensions =
+    rawDim === EMBEDDING_VECTOR_DIMENSIONS ? rawDim : EMBEDDING_VECTOR_DIMENSIONS;
 
   return {
     apiKeyConfigured,
@@ -131,14 +140,20 @@ export function createConfiguredTextProvider(): TextGenerationProvider {
     throw new AppError(
       503,
       "SERVICE_UNAVAILABLE",
-      "Chave GOOGLE_GENERATIVE_AI_API_KEY não configurada. A busca textual (FTS), leitura e organização continuam disponíveis.",
+      formatUserSafeMessage(
+        "A geração por IA está temporariamente indisponível neste ambiente. A busca textual (FTS), leitura e organização continuam disponíveis.",
+        "defina GOOGLE_GENERATIVE_AI_API_KEY em .env.local",
+      ),
     );
   }
   if (!status.generationModel) {
     throw new AppError(
       503,
       "SERVICE_UNAVAILABLE",
-      "Variável AI_GENERATION_MODEL não definida. Configure um modelo gratuito válido do Google AI Studio em .env.local.",
+      formatUserSafeMessage(
+        "A geração por IA está temporariamente indisponível neste ambiente. A busca textual (FTS), leitura e organização continuam disponíveis.",
+        "defina AI_GENERATION_MODEL com um modelo gratuito válido do Google AI Studio em .env.local",
+      ),
     );
   }
   return new GeminiTextGenerationProvider({

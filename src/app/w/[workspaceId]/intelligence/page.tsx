@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { getOptionalSession } from "@/server/auth/auth";
 import { getDb } from "@/server/db/client";
 import { createRequestId } from "@/server/security/errors";
+import { isDevDiagnosticsEnabled } from "@/server/security/diagnostics";
 import { requireWorkspaceAccess } from "@/server/security/workspace-guard";
 import { canEditWorkspace } from "@/modules/workspaces/domain/types";
 import { listWorkspaceSources } from "@/modules/sources/application/sources-service";
@@ -56,6 +57,7 @@ export default async function IntelligenceModulePage({
       initialSelectedSourceIds={initialSelected}
       initialAiSettings={aiSettings}
       initialConversations={conversations}
+      showDevDiagnostics={isDevDiagnosticsEnabled()}
     />
   );
 }

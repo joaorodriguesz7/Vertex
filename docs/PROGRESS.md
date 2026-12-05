@@ -1,17 +1,66 @@
 # VERTEX — Progress Log
-Atualizado em 05/12/2026 — **Fase 3 (Spatial Intelligence — Vertex Graph 3D nativo Nível 3) concluída**; aguardando revisão e autorização para commit/push e Fase 4.
+Atualizado em 05/12/2026 — **Neon PostgreSQL real conectado, migrado (`vector@0.8.7`, 20 tabelas) e validado ponta a ponta em E2E (5/5 PASS); Fases 0–3 validadas contra o Neon real.** Aguardando confirmação da configuração equivalente na Vercel (se aplicável), autorização para commit/push e autorização expressa para iniciar a Fase 4.
 
 | Entrega | Status |
 |---|---|
 | Marca, slogan e direção visual | aprovados; wordmark provisório `VERTEX` em uso (SVG final Logo 02 pendente) |
 | Escopo v1.1 (seis módulos) | aprovado e preservado integralmente |
 | Arquitetura e Design System | especificados; ADRs 0001–0004 aceitos; ADR 0005 pronto |
-| Creative Engineering Blueprint (Graph 3D Nível 3) | **implementado e verificado em hardware real na Fase 3 (ADR-0004 aceito)** |
-| **Fase 0 — Blueprint & Validation** | **concluída em 05/12/2026** |
-| **Fase 1 — Foundation** | **concluída em 05/12/2026 (commit `b5453c3` enviado ao GitHub)** |
-| **Fase 2 — Knowledge Core** | **concluída em 05/12/2026 (todos os gates verdes)** |
-| **Fase 3 — Spatial Intelligence** | **concluída em 05/12/2026 (todos os gates e benchmarks WebGL2 verdes)** |
-| Fases 4–6 | pendentes (aguardando autorização explícita) |
+| Creative Engineering Blueprint (Graph 3D Nível 3) | **implementado e verificado em hardware real + Neon PostgreSQL real** |
+| **Fase 0 — Blueprint & Validation** | **Concluída** (05/12/2026) |
+| **Fase 1 — Foundation (Auth & Workspaces)** | **Concluída e validada no Neon PostgreSQL real** (auth, sessões, `401` estrito, workspaces, limpeza e anti-IDOR 100% verdes contra o Neon; confirmar variáveis + redeploy na Vercel se houver deploy ativo) |
+| **Fase 2 — Knowledge Core (Sources & Intelligence)** | **Validada no Neon PostgreSQL real (core + FTS + PDF `unpdf` + consentimento + citações/cota) · Credenciais opcionais pendentes** (`BLOB_READ_WRITE_TOKEN` para upload binário em produção Vercel e `GOOGLE_GENERATIVE_AI_API_KEY` + modelos para geração/embeddings Gemini reais) |
+| **Fase 3 — Spatial Intelligence (Graph 3D)** | **Concluída e validada no Neon PostgreSQL real + hardware Apple M1 Metal** |
+| **Fase 4 — Content Studio** | **Aguardando autorização explícita** (após confirmação de env vars/redeploy na Vercel e revisão/commit desta auditoria) |
+
+---
+
+## Desbloqueio Neon PostgreSQL Real — Evidências (05/12/2026)
+
+- **Conexão real verificada (`.env.local`, sem expor segredos):**
+  - `DATABASE_URL` (pooled, `sa-east-1`, `PostgreSQL 18.7`) → **CONNECTED** (`436ms`).
+  - `DATABASE_URL_UNPOOLED` (direta, `sa-east-1`, `PostgreSQL 18.7`) → **CONNECTED** (`267ms`).
+- **Migrations não destrutivas no Neon real:**
+  - `pnpm db:migrate` (2x consecutivas — banco vazio + idempotência) → **PASS** (`vector@0.8.7`, **20 tabelas** em `public`, **3 migrations** em `drizzle.__drizzle_migrations`).
+- **E2E completo direto contra o Neon PostgreSQL real (`E2E_DATABASE_URL` + `pnpm start` + Playwright Chromium Metal):**
+  - `tests/e2e/foundation.spec.ts` + `tests/e2e/real-journey.spec.ts` → **PASS (5/5 em 26.2s)**: `/api/health` (`databaseReachable: true`, `authReady: true`), rotas privadas com `401` estrito, cadastro real → reload/persistência → logout/revogação → e-mail duplicado → credenciais inválidas → login → Workspace CRUD → importação PDF real + texto colado → leitor → busca FTS → consentimento IA → Vertex Graph 3D WebGL2 com dados reais do Neon + descoberta/aprovação → isolamento anti-IDOR Usuário B (`404`) + validação `400` → exclusão de workspace com limpeza.
+  - Limpeza pós-verificação executada apenas nos usuários efêmeros `@vertex.test` (`removedTestUsers: 2`, `remainingCounts: { users: 0, workspaces: 0, sources: 0 }`).
+- **Pendências externas remanescentes (não bloqueiam uso local nem FTS/texto colado):**
+  - Confirmar variáveis (`DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`) e redeploy na **Vercel** caso haja ambiente publicado.
+  - Configurar `BLOB_READ_WRITE_TOKEN` (Vercel Blob privado) se for usar upload de PDF/TXT/MD em produção na Vercel, e `GOOGLE_GENERATIVE_AI_API_KEY` + `AI_GENERATION_MODEL` + `AI_EMBEDDING_MODEL` quando desejar ativar geração/embeddings Gemini reais.
+
+---
+
+## Registro da Auditoria Corretiva Obrigatória — Fases 0 a 3 (05/12/2026)
+
+- **Data, escopo, base:** 05/12/2026 | Auditoria corretiva Fases 0–3 + Novo Quality Gate permanente | Base Git: `bbee3ed` (`main`). Fase 4 explicitamente suspensa.
+- **Revisão independente acionada:** `SENTINEL` (auditoria focada de segurança/privacidade sobre todas as alterações). Os 4 achados apontados (1 High + 2 Medium + 1 Low + ajuste de trailing slash CSP3) foram corrigidos e validados.
+- **Problemas críticos e causas raiz identificados:**
+  1. **Conexão real com Neon PostgreSQL bloqueada (`28P01`):** `DATABASE_URL` e `DATABASE_URL_UNPOOLED` em `.env.local` falharam com `28P01 password authentication failed for user 'neondb_owner'` tanto via `pg.Pool` quanto `@neondatabase/serverless` HTTP — impedindo `pnpm db:migrate` no Neon remoto até o proprietário atualizar a connection string a partir do console Neon.
+  2. **Ambiente Vercel sem configuração confirmada + sintoma na tela de cadastro:** sem `.vercel`/CLI local nem variáveis configuradas no painel Vercel (`DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, etc.), o deploy sobe sem banco configurado e `/criar-conta` exibiu o aviso de banco não configurado expondo variáveis internas (`DATABASE_URL`, `BETTER_AUTH_SECRET`, `.env.local`, `pnpm db:migrate`) diretamente ao usuário final.
+  3. **Cookie `Secure` incompatível com `next start` local sobre HTTP e `trustedOrigins` incompleto:** `src/server/auth/auth.ts` forçava `useSecureCookies: NODE_ENV === "production"` mesmo em `http://localhost`/`http://127.0.0.1` e não resolvia `VERCEL_PROJECT_PRODUCTION_URL`/`VERCEL_URL`.
+  4. **Ausência de testes reais de autenticação e E2E com banco real:** `tests/e2e/foundation.spec.ts` aceitava `[401, 503]` (passando com banco desligado) e nenhum teste exercitava cadastro/login/logout/sessão real do Better Auth nem `/w/[id]/graph` com dados reais.
+  5. **Falhas funcionais e de segurança nas Fases 1–3:** CSP `connect-src 'self'` bloquearia `@vercel/blob/client`; bypass potencial de cota de storage e token arbitrário em `upload-token`/`upload`/`confirm`; exclusão de workspace não limpava blobs, `rawText`, `conversations`/`messages`, `source_chunks`/`chunk_embeddings`, `jobs`, `ai_response_cache` e `knowledge_nodes`/`edges`; `/content` não bloqueava fontes em quarentena; `pasted_text` falhava em produção sem `BLOB_READ_WRITE_TOKEN`; UUIDs malformados em `/search`, `/intelligence/chat` e `/sources/[id]/process` e JSON inválido em `/graph/**` retornavam `500` em vez de `400`; `AI_EMBEDDING_DIMENSIONS` permitia valor incompatível com `vector(768)`; filtro "Em processamento" em `SourcesView` só filtrava `queued`; `CreateEdgeDialog` travava ao trocar origem para o nó de destino; erros de mutação no Graph eram silenciados; botão `Descobrir vínculos` no Graph mobile não possuía `aria-label`.
+- **Correções implementadas:**
+  - **Infraestrutura, Auth & Segurança:** `src/server/security/diagnostics.ts` (separa mensagens de usuário final de diagnósticos dev + guardas `isLocalTestModeAllowed()` e `isSafeLocalBlobDir()`), `src/server/auth/auth.ts` (resolução automática de `baseURL`/`trustedOrigins`, piso `Secure=true` na Vercel e suporte HTTP em loopback local, `createAuthForDatabase`), `src/server/db/client.ts` & `src/server/db/migrate.ts` (normalização `sslmode=verify-full` no Neon + `checkDatabaseConnectivity()`), `src/app/api/health/route.ts` (enxuto em produção; capabilities apenas em ambiente local/testes), `next.config.ts` (`connect-src` com `https://vercel.com/api/blob/` e `*.blob.vercel-storage.com`), `src/server/storage/private-blob.ts` (`getOptionalPrivateBlobStorage()`, bloqueio de flags locais na Vercel/prod), `src/server/ai/provider.ts` (alinhamento estrito a `768` dims + mensagens seguras) e `src/app/internal/graph-benchmark/page.tsx` (guarda `isLocalTestModeAllowed()`).
+  - **Domínio & APIs Fases 1–3:** limpeza completa na exclusão de workspace (`src/modules/workspaces/infrastructure/drizzle-workspace-repository.ts`, `src/app/api/workspaces/[workspaceId]/route.ts`) e de fonte (`sources-service.ts`), validação estrita de reserva `pending_upload` e cota real em `upload-token`, `upload` e `confirm`, bloqueio `409` em `/content` durante quarentena, validação `416` de `Range`, cota diária de `ai_embedding_chunks`, suporte a `pasted_text` sem Blob em produção, validação UUID/JSON retornando `400` em `/search`, `/intelligence/chat`, `/sources/[id]/process` e `/graph/**`.
+  - **UI & Acessibilidade:** tradução pt-BR e validação completa no `AuthForm`, restrição de detalhes técnicos a dev em `AuthForm`, `WorkspacesPage`, `IntelligenceView` e `WorkspaceSettingsView`, correção de `CreateEdgeDialog`, exibição de erros de mutação e `aria-label` mobile em `VertexGraphWorkspace`, filtro `processing` em `SourcesView`, `enableXfa: false` em `PdfCanvasViewer`, limpeza de pose no logout em `WorkspacesView` e atualização de status dos módulos na Landing (`src/app/page.tsx`).
+  - **Testes reais adicionados:** `tests/integration/auth-flow.test.ts` (Better Auth real + isolamento + limpeza de workspace), `tests/e2e/helpers/start-e2e-stack.mjs` (servidor PostgreSQL TCP real via PGlite 17 + `pgvector` + `pnpm db:migrate` + `pnpm start`), `tests/e2e/real-journey.spec.ts` (jornada completa Fases 0–3 em Desktop e Mobile com dados reais e anti-IDOR) e endurecimento de `tests/e2e/foundation.spec.ts` (`401` estrito).
+  - **Governança:** Novo Quality Gate permanente registrado em `AGENTS.md` e `docs/ROADMAP.md`.
+- **Validações executadas (diferenciadas):**
+  - **Executados com sucesso:**
+    - `pnpm typecheck` (`tsc --noEmit`) → **PASS** (0 erros).
+    - `pnpm lint` (`eslint .`) → **PASS** (0 erros, 0 warnings).
+    - `pnpm test` (`vitest run`) → **PASS** (**9/9 arquivos, 31/31 testes** — unitários + integração em PostgreSQL PGlite incluindo Better Auth real, migrations `0000`–`0002`, Sources/PDF/FTS/`pgvector`/RAG, Graph e anti-IDOR).
+    - `pnpm build` (`next build`) → **PASS** (33 rotas, 0 warnings).
+    - `PLAYWRIGHT_GPU_METAL=1 pnpm test:e2e --workers=1` → **PASS** (**10/10 testes executados** em Desktop `1440×900` e Mobile `390×844` contra servidor Next.js real + PostgreSQL TCP de testes com `pnpm db:migrate`; 6 testes do harness de benchmark são opt-in por flag).
+    - `PLAYWRIGHT_GPU_METAL=1 VERTEX_ENABLE_BENCHMARK_HARNESS=1 pnpm test:e2e tests/e2e/graph-benchmark.spec.ts --workers=1` → **PASS** (**5/5 testes WebGL2** em Apple M1 Metal: 100/500/1000 nós `p50=16.6ms`, `58.6–60.1 FPS`, voo/cancelamento/retorno, `WEBGL_lose_context`, `prefers-reduced-motion`, 0 violações axe, estresse 10x `geometries 9→9`, `textures 17→17`).
+  - **Falhas em ambiente real / Bloqueados por dependências externas:**
+    - **Neon PostgreSQL remoto (`DATABASE_URL` / `DATABASE_URL_UNPOOLED`):** **BLOQUEADO (`28P01 password authentication failed for user 'neondb_owner'`)** → `pnpm db:migrate` no Neon remoto não pôde ser concluído.
+    - **Vercel (Preview / Produção):** **BLOQUEADO** (sem CLI/link local e sem variáveis de ambiente configuradas pelo proprietário no painel Vercel).
+    - **Vercel Blob remoto (`BLOB_READ_WRITE_TOKEN`):** **BLOQUEADO** (token ausente em `.env.local` e Vercel; validado via adaptador local privado no E2E e `MemoryPrivateBlobStorage` na integração).
+    - **Google Gemini API real (`GOOGLE_GENERATIVE_AI_API_KEY`, `AI_GENERATION_MODEL`, `AI_EMBEDDING_MODEL`):** **BLOQUEADO** (credenciais/modelos ausentes em `.env.local` e Vercel; pipeline híbrido FTS + `pgvector` + citações + cota validado com provedor determinístico na integração e degradação FTS validada no E2E).
+- **Próxima ação autorizada:** Aguardar atualização manual das credenciais Neon (`.env.local` e Vercel), variáveis obrigatórias na Vercel e execução de `pnpm db:migrate` contra o Neon remoto; **não iniciar Fase 4** até confirmação do desbloqueio e autorização expressa do proprietário.
 
 ---
 
@@ -67,7 +116,7 @@ Atualizado em 05/12/2026 — **Fase 3 (Spatial Intelligence — Vertex Graph 3D 
 ---
 
 ## Próxima ação autorizada
-**Fase 3 encerrada.** Aguardando revisão do proprietário, autorização para commit/push em português simples (ex.: `Fase 3: adiciona Vertex Graph 3D nativo com shaders autorais, worker e benchmarks`) e autorização explícita para iniciar a **Fase 4 — Content Studio (Notes, Documents e Canvas)**.
+**Neon PostgreSQL real validado e pronto para uso (`pnpm dev`).** Aguardando confirmação do proprietário quanto à configuração equivalente das variáveis na Vercel (se houver deploy ativo), autorização para commit/push das correções da auditoria e autorização explícita para iniciar a **Fase 4 — Content Studio (Notes, Documents e Canvas)**.
 
 ---
 
