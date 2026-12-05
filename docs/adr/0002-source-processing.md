@@ -1,8 +1,10 @@
 # ADR-0002: Ingestão Privada de Fontes, Parsing de PDF e Jobs Persistentes Retomáveis
 
-- **Status:** Proposto (Fase 0 — validação prática na Fase 2)
+- **Status:** Aceito (implementado e validado na Fase 2 em 05/12/2026)
 - **Data:** 2026-12-05
 - **Escopo:** Upload privado no Vercel Blob, limites de transporte serverless, extração de texto/páginas/offsets de PDF/TXT/MD e pipeline de jobs idempotentes sem daemon.
+
+> **Atualização Fase 2 (05/12/2026):** Versões instaladas e verificadas: `@vercel/blob@2.9.0`, `unpdf@2.2.3` (`extractText(..., { mergePages: false })`), `pdfjs-dist@6.5.438` (leitor client-side lazy-loaded). Fluxo de upload privado + quarentena + extração `unpdf` + detecção `needs_ocr` + exclusão com limpeza validados em testes de integração reais (`tests/integration/knowledge-core.test.ts`).
 
 ---
 

@@ -1,0 +1,1330 @@
+import { createHash } from "node:crypto";
+import { and, asc, desc, eq, gt, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import type { VertexDatabase } from "@/server/db/client";
+import {
+  aiResponseCache,
+  auditLogs,
+  chunkEmbeddings,
+  knowledgeNodes,
+  processingJobs,
+  sourceChunks,
+  sourceVersions,
+  sources,
+  workspaceAiSettings,
+  type JobStage,
+  type SourceStatus,
+  type SourceType,
+} from "@/server/db/schema";
+import type { PrivateBlobStorage } from "@/server/storage/private-blob";
+import type { EmbeddingProvider } from "@/server/ai/provider";
+import { AppError } from "@/server/security/errors";
+import { SOURCE_LIMITS } from "../domain/limits";
+import {
+  computeSha256,
+  inferSourceType,
+  sanitizeFilename,
+  validateFileMagicAndSafety,
+} from "../domain/file-validation";
+import { chunkExtractedPages, type ExtractedPage } from "../domain/chunker";
+import {
+  createPastedSourceSchema,
+  reserveUploadSchema,
+  sourceIdSchema,
+  type SourceChunkDTO,
+  type SourceDTO,
+  type SourceJobDTO,
+} from "../domain/types";
+import { extractPdfPages } from "../infrastructure/pdf-extractor";
+
+function buildIdempotencyKey(versionId: string, stage: JobStage): string {
+  return createHash("sha256")
+    .update(`${versionId}:${stage}:${SOURCE_LIMITS.parserVersion}`)
+    .digest("hex");
+}
+
+function toJobDTO(row: typeof processingJobs.$inferSelect | undefined): SourceJobDTO | null {
+  if (!row) return null;
+  return {
+    id: row.id,
+    stage: row.stage,
+    status: row.status,
+    attempts: row.attempts,
+    maxAttempts: row.maxAttempts,
+    progressPct: row.progressPct,
+    sanitizedError: row.sanitizedError,
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toSourceDTO(
+  row: typeof sources.$inferSelect,
+  latestJob: typeof processingJobs.$inferSelect | undefined,
+): SourceDTO {
+  return {
+    id: row.id,
+    workspaceId: row.workspaceId,
+    type: row.type,
+    title: row.title,
+    originalFilename: row.originalFilename,
+    mimeType: row.mimeType,
+    sizeBytes: row.sizeBytes,
+    status: row.status,
+    activeVersionId: row.activeVersionId,
+    pageCount: row.pageCount,
+    sanitizedError: row.sanitizedError,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+    latestJob: toJobDTO(latestJob),
+  };
+}
+
+async function assertUserStorageQuota(
+  db: VertexDatabase,
+  userId: string,
+  additionalBytes: number,
+): Promise<void> {
+  const result = await db
+    .select({
+      total: sql<number>`COALESCE(SUM(${sources.sizeBytes}), 0)::bigint`,
+    })
+    .from(sources)
+    .where(and(eq(sources.createdBy, userId), isNull(sources.deletedAt)));
+
+  const currentBytes = Number(result[0]?.total ?? 0);
+  if (currentBytes + additionalBytes > SOURCE_LIMITS.maxUserStorageBytes) {
+    throw new AppError(
+      413,
+      "PAYLOAD_TOO_LARGE",
+      `Cota de armazenamento do usuário excedida (limite atual: ${Math.round(SOURCE_LIMITS.maxUserStorageBytes / (1024 * 1024))} MB). Exclua fontes antigas para liberar espaço.`,
+    );
+  }
+}
+
+export async function listWorkspaceSources(
+  db: VertexDatabase,
+  params: {
+    workspaceId: string;
+    query?: string;
+    type?: SourceType;
+    status?: SourceStatus;
+  },
+): Promise<SourceDTO[]> {
+  const conditions = [eq(sources.workspaceId, params.workspaceId), isNull(sources.deletedAt)];
+
+  if (params.type) {
+    conditions.push(eq(sources.type, params.type));
+  }
+  if (params.status) {
+    conditions.push(eq(sources.status, params.status));
+  }
+  const q = params.query?.trim();
+  if (q) {
+    const searchCond = or(
+      ilike(sources.title, `%${q}%`),
+      ilike(sources.originalFilename, `%${q}%`),
+    );
+    if (searchCond) conditions.push(searchCond);
+  }
+
+  const rows = await db
+    .select()
+    .from(sources)
+    .where(and(...conditions))
+    .orderBy(desc(sources.updatedAt));
+
+  if (rows.length === 0) return [];
+
+  const sourceIds = rows.map((r) => r.id);
+  const jobRows = await db
+    .select()
+    .from(processingJobs)
+    .where(
+      and(
+        eq(processingJobs.workspaceId, params.workspaceId),
+        inArray(processingJobs.sourceId, sourceIds),
+      ),
+    )
+    .orderBy(desc(processingJobs.updatedAt));
+
+  const latestJobBySource = new Map<string, typeof processingJobs.$inferSelect>();
+  for (const job of jobRows) {
+    if (!latestJobBySource.has(job.sourceId)) {
+      latestJobBySource.set(job.sourceId, job);
+    }
+  }
+
+  return rows.map((row) => toSourceDTO(row, latestJobBySource.get(row.id)));
+}
+
+export async function getWorkspaceSourceDetail(
+  db: VertexDatabase,
+  params: { workspaceId: string; sourceId: string },
+): Promise<{ source: SourceDTO; chunks: SourceChunkDTO[] }> {
+  const idCheck = sourceIdSchema.safeParse(params.sourceId);
+  if (!idCheck.success) {
+    throw new AppError(400, "BAD_REQUEST", "Identificador de fonte inválido.");
+  }
+
+  const sourceRows = await db
+    .select()
+    .from(sources)
+    .where(
+      and(
+        eq(sources.workspaceId, params.workspaceId),
+        eq(sources.id, idCheck.data),
+        isNull(sources.deletedAt),
+      ),
+    )
+    .limit(1);
+
+  const source = sourceRows[0];
+  if (!source) {
+    throw new AppError(404, "NOT_FOUND", "Fonte não encontrada.");
+  }
+
+  const jobRows = await db
+    .select()
+    .from(processingJobs)
+    .where(
+      and(
+        eq(processingJobs.workspaceId, params.workspaceId),
+        eq(processingJobs.sourceId, source.id),
+      ),
+    )
+    .orderBy(desc(processingJobs.updatedAt))
+    .limit(1);
+
+  const chunks: SourceChunkDTO[] = source.activeVersionId
+    ? (
+        await db
+          .select()
+          .from(sourceChunks)
+          .where(
+            and(
+              eq(sourceChunks.workspaceId, params.workspaceId),
+              eq(sourceChunks.sourceVersionId, source.activeVersionId),
+            ),
+          )
+          .orderBy(asc(sourceChunks.ordinal))
+      ).map((c) => ({
+        id: c.id,
+        sourceId: c.sourceId,
+        sourceVersionId: c.sourceVersionId,
+        ordinal: c.ordinal,
+        pageStart: c.pageStart,
+        pageEnd: c.pageEnd,
+        charStart: c.charStart,
+        charEnd: c.charEnd,
+        sectionPath: c.sectionPath,
+        text: c.text,
+        tokenEstimate: c.tokenEstimate,
+      }))
+    : [];
+
+  return {
+    source: toSourceDTO(source, jobRows[0]),
+    chunks,
+  };
+}
+
+export async function createPastedTextSource(
+  db: VertexDatabase,
+  params: {
+    workspaceId: string;
+    userId: string;
+    input: unknown;
+    requestId: string;
+  },
+): Promise<{ source: SourceDTO; jobId: string }> {
+  const parsed = createPastedSourceSchema.parse(params.input);
+  const bytes = new TextEncoder().encode(parsed.content);
+  validateFileMagicAndSafety("pasted_text", bytes);
+  await assertUserStorageQuota(db, params.userId, bytes.byteLength);
+
+  const sha256 = computeSha256(bytes);
+
+  return db.transaction(async (tx) => {
+    const [createdSource] = await tx
+      .insert(sources)
+      .values({
+        workspaceId: params.workspaceId,
+        type: "pasted_text",
+        title: parsed.title,
+        originalFilename: null,
+        mimeType: "text/plain",
+        sizeBytes: bytes.byteLength,
+        sha256,
+        status: "queued",
+        pageCount: 1,
+        createdBy: params.userId,
+      })
+      .returning();
+
+    if (!createdSource) throw new Error("Falha ao criar fonte de texto.");
+
+    const [createdVersion] = await tx
+      .insert(sourceVersions)
+      .values({
+        workspaceId: params.workspaceId,
+        sourceId: createdSource.id,
+        versionNumber: 1,
+        blobKey: null,
+        rawText: parsed.content.normalize("NFC"),
+        mimeType: "text/plain",
+        sizeBytes: bytes.byteLength,
+        sha256,
+        parserVersion: SOURCE_LIMITS.parserVersion,
+        pageCount: 1,
+        status: "queued",
+      })
+      .returning();
+
+    if (!createdVersion) throw new Error("Falha ao criar versão da fonte.");
+
+    const [updatedSource] = await tx
+      .update(sources)
+      .set({ activeVersionId: createdVersion.id })
+      .where(eq(sources.id, createdSource.id))
+      .returning();
+
+    const [createdJob] = await tx
+      .insert(processingJobs)
+      .values({
+        workspaceId: params.workspaceId,
+        sourceId: createdSource.id,
+        sourceVersionId: createdVersion.id,
+        stage: "chunk",
+        status: "queued",
+        attempts: 0,
+        maxAttempts: SOURCE_LIMITS.maxJobAttempts,
+        idempotencyKey: buildIdempotencyKey(createdVersion.id, "chunk"),
+        progressPct: 15,
+      })
+      .returning();
+
+    if (!createdJob) throw new Error("Falha ao enfileirar job.");
+
+    await tx.insert(auditLogs).values({
+      workspaceId: params.workspaceId,
+      actorUserId: params.userId,
+      action: "source.created_pasted",
+      resourceType: "source",
+      resourceId: createdSource.id,
+      requestId: params.requestId,
+      metadata: { sizeBytes: bytes.byteLength },
+    });
+
+    return {
+      source: toSourceDTO(updatedSource ?? createdSource, createdJob),
+      jobId: createdJob.id,
+    };
+  });
+}
+
+export async function reserveFileSourceUpload(
+  db: VertexDatabase,
+  params: {
+    workspaceId: string;
+    userId: string;
+    input: unknown;
+    requestId: string;
+  },
+): Promise<{
+  source: SourceDTO;
+  versionId: string;
+  blobKey: string;
+  allowedContentType: string;
+}> {
+  const parsed = reserveUploadSchema.parse(params.input);
+  const safeFilename = sanitizeFilename(parsed.filename);
+  const inferredType = inferSourceType(safeFilename, parsed.mimeType);
+
+  if (!inferredType || inferredType === "pasted_text") {
+    throw new AppError(
+      400,
+      "BAD_REQUEST",
+      "Formato não suportado na V1. Envie arquivos PDF textual (.pdf), Texto (.txt) ou Markdown (.md).",
+    );
+  }
+
+  await assertUserStorageQuota(db, params.userId, parsed.sizeBytes);
+
+  const canonicalMime =
+    inferredType === "pdf"
+      ? "application/pdf"
+      : inferredType === "md"
+        ? "text/markdown"
+        : "text/plain";
+
+  const derivedTitle =
+    parsed.title && parsed.title.trim().length >= 2
+      ? parsed.title.trim()
+      : safeFilename.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").slice(0, 160) || "Nova fonte";
+
+  return db.transaction(async (tx) => {
+    const [createdSource] = await tx
+      .insert(sources)
+      .values({
+        workspaceId: params.workspaceId,
+        type: inferredType,
+        title: derivedTitle,
+        originalFilename: safeFilename,
+        mimeType: canonicalMime,
+        sizeBytes: parsed.sizeBytes,
+        status: "pending_upload",
+        createdBy: params.userId,
+      })
+      .returning();
+
+    if (!createdSource) throw new Error("Falha ao reservar fonte.");
+
+    const [createdVersion] = await tx
+      .insert(sourceVersions)
+      .values({
+        workspaceId: params.workspaceId,
+        sourceId: createdSource.id,
+        versionNumber: 1,
+        mimeType: canonicalMime,
+        sizeBytes: parsed.sizeBytes,
+        parserVersion: SOURCE_LIMITS.parserVersion,
+        status: "pending_upload",
+      })
+      .returning();
+
+    if (!createdVersion) throw new Error("Falha ao reservar versão.");
+
+    const blobKey = `workspaces/${params.workspaceId}/sources/${createdSource.id}/${createdVersion.id}/${safeFilename}`;
+
+    await tx
+      .update(sourceVersions)
+      .set({ blobKey })
+      .where(eq(sourceVersions.id, createdVersion.id));
+
+    const [updatedSource] = await tx
+      .update(sources)
+      .set({ activeVersionId: createdVersion.id })
+      .where(eq(sources.id, createdSource.id))
+      .returning();
+
+    await tx.insert(auditLogs).values({
+      workspaceId: params.workspaceId,
+      actorUserId: params.userId,
+      action: "source.upload_reserved",
+      resourceType: "source",
+      resourceId: createdSource.id,
+      requestId: params.requestId,
+      metadata: { type: inferredType, declaredSizeBytes: parsed.sizeBytes },
+    });
+
+    return {
+      source: toSourceDTO(updatedSource ?? createdSource, undefined),
+      versionId: createdVersion.id,
+      blobKey,
+      allowedContentType: canonicalMime,
+    };
+  });
+}
+
+export async function confirmUploadedFileSource(
+  db: VertexDatabase,
+  storage: PrivateBlobStorage,
+  params: {
+    workspaceId: string;
+    sourceId: string;
+    userId: string;
+    requestId: string;
+  },
+): Promise<{ source: SourceDTO; jobId: string }> {
+  const idCheck = sourceIdSchema.safeParse(params.sourceId);
+  if (!idCheck.success) {
+    throw new AppError(400, "BAD_REQUEST", "Identificador de fonte inválido.");
+  }
+
+  const [source] = await db
+    .select()
+    .from(sources)
+    .where(
+      and(
+        eq(sources.workspaceId, params.workspaceId),
+        eq(sources.id, idCheck.data),
+        isNull(sources.deletedAt),
+      ),
+    )
+    .limit(1);
+
+  if (!source || !source.activeVersionId) {
+    throw new AppError(404, "NOT_FOUND", "Fonte não encontrada.");
+  }
+
+  const [version] = await db
+    .select()
+    .from(sourceVersions)
+    .where(
+      and(
+        eq(sourceVersions.workspaceId, params.workspaceId),
+        eq(sourceVersions.id, source.activeVersionId),
+      ),
+    )
+    .limit(1);
+
+  if (!version || !version.blobKey) {
+    throw new AppError(400, "BAD_REQUEST", "Esta fonte não possui upload binário pendente.");
+  }
+
+  const blobMeta = await storage.headPrivate(version.blobKey);
+  if (!blobMeta) {
+    throw new AppError(
+      400,
+      "BAD_REQUEST",
+      "Arquivo ainda não encontrado no armazenamento privado. Reenvie o arquivo.",
+    );
+  }
+
+  if (blobMeta.sizeBytes > SOURCE_LIMITS.maxFileSizeBytes) {
+    await storage.deletePrivate(version.blobKey);
+    throw new AppError(413, "PAYLOAD_TOO_LARGE", "O arquivo enviado excede o limite permitido.");
+  }
+
+  return db.transaction(async (tx) => {
+    const now = new Date();
+    await tx
+      .update(sourceVersions)
+      .set({ sizeBytes: blobMeta.sizeBytes, status: "uploaded_unverified", updatedAt: now })
+      .where(eq(sourceVersions.id, version.id));
+
+    const [updatedSource] = await tx
+      .update(sources)
+      .set({ sizeBytes: blobMeta.sizeBytes, status: "uploaded_unverified", updatedAt: now })
+      .where(eq(sources.id, source.id))
+      .returning();
+
+    const idempotencyKey = buildIdempotencyKey(version.id, "validate");
+
+    // Idempotente: se já existir job para validate desta versão, reaproveita
+    const existingJobs = await tx
+      .select()
+      .from(processingJobs)
+      .where(eq(processingJobs.idempotencyKey, idempotencyKey))
+      .limit(1);
+
+    let job = existingJobs[0];
+    if (!job) {
+      const [inserted] = await tx
+        .insert(processingJobs)
+        .values({
+          workspaceId: params.workspaceId,
+          sourceId: source.id,
+          sourceVersionId: version.id,
+          stage: "validate",
+          status: "queued",
+          attempts: 0,
+          maxAttempts: SOURCE_LIMITS.maxJobAttempts,
+          idempotencyKey,
+          progressPct: 10,
+        })
+        .returning();
+      job = inserted;
+    }
+
+    if (!job) throw new Error("Falha ao criar job de validação.");
+
+    await tx.insert(auditLogs).values({
+      workspaceId: params.workspaceId,
+      actorUserId: params.userId,
+      action: "source.upload_confirmed",
+      resourceType: "source",
+      resourceId: source.id,
+      requestId: params.requestId,
+      metadata: { realSizeBytes: blobMeta.sizeBytes },
+    });
+
+    return {
+      source: toSourceDTO(updatedSource ?? source, job),
+      jobId: job.id,
+    };
+  });
+}
+
+async function enqueueStageIfMissing(
+  db: VertexDatabase,
+  params: {
+    workspaceId: string;
+    sourceId: string;
+    sourceVersionId: string;
+    stage: JobStage;
+    progressPct: number;
+  },
+): Promise<typeof processingJobs.$inferSelect> {
+  const key = buildIdempotencyKey(params.sourceVersionId, params.stage);
+  const existing = await db
+    .select()
+    .from(processingJobs)
+    .where(eq(processingJobs.idempotencyKey, key))
+    .limit(1);
+
+  if (existing[0]) {
+    const [reset] = await db
+      .update(processingJobs)
+      .set({
+        status: "queued",
+        leaseUntil: null,
+        nextRunAt: new Date(),
+        progressPct: params.progressPct,
+        updatedAt: new Date(),
+      })
+      .where(eq(processingJobs.id, existing[0].id))
+      .returning();
+    return reset ?? existing[0];
+  }
+
+  const [created] = await db
+    .insert(processingJobs)
+    .values({
+      workspaceId: params.workspaceId,
+      sourceId: params.sourceId,
+      sourceVersionId: params.sourceVersionId,
+      stage: params.stage,
+      status: "queued",
+      attempts: 0,
+      maxAttempts: SOURCE_LIMITS.maxJobAttempts,
+      idempotencyKey: key,
+      progressPct: params.progressPct,
+    })
+    .returning();
+
+  if (!created) throw new Error("Falha ao enfileirar etapa.");
+  return created;
+}
+
+/**
+ * Executa UMA etapa do job persistente com lease/lock seguro contra duplicidade e teto de concorrência.
+ * Projetado para invocações serverless curtas e retomáveis (ADR-0002).
+ */
+export async function runSourceProcessingStep(
+  db: VertexDatabase,
+  storage: PrivateBlobStorage,
+  embeddingProvider: EmbeddingProvider | null,
+  params: {
+    workspaceId: string;
+    sourceId: string;
+    requestId: string;
+  },
+): Promise<{
+  progressed: boolean;
+  finished: boolean;
+  source: SourceDTO;
+}> {
+  const now = new Date();
+  const leaseUntil = new Date(now.getTime() + SOURCE_LIMITS.jobLeaseDurationMs);
+
+  // 1. Checa limite de concorrência por workspace (jobs rodando com lease ativo)
+  const activeRunning = await db
+    .select({ count: sql<number>`COUNT(*)::int` })
+    .from(processingJobs)
+    .where(
+      and(
+        eq(processingJobs.workspaceId, params.workspaceId),
+        eq(processingJobs.status, "running"),
+        gt(processingJobs.leaseUntil, now),
+      ),
+    );
+
+  if ((activeRunning[0]?.count ?? 0) >= SOURCE_LIMITS.maxConcurrentJobsPerWorkspace) {
+    const detail = await getWorkspaceSourceDetail(db, params);
+    return { progressed: false, finished: false, source: detail.source };
+  }
+
+  // 2. Aquisição atômica de lease (compare-and-swap via transação)
+  const claimedJob = await db.transaction(async (tx) => {
+    const candidates = await tx
+      .select()
+      .from(processingJobs)
+      .where(
+        and(
+          eq(processingJobs.workspaceId, params.workspaceId),
+          eq(processingJobs.sourceId, params.sourceId),
+          or(
+            and(eq(processingJobs.status, "queued"), lte(processingJobs.nextRunAt, now)),
+            and(eq(processingJobs.status, "running"), lte(processingJobs.leaseUntil, now)),
+          ),
+        ),
+      )
+      .orderBy(asc(processingJobs.createdAt))
+      .limit(1);
+
+    const candidate = candidates[0];
+    if (!candidate) return null;
+
+    const updatedRows = await tx
+      .update(processingJobs)
+      .set({
+        status: "running",
+        leaseUntil,
+        attempts: candidate.attempts + 1,
+        updatedAt: now,
+      })
+      .where(
+        and(
+          eq(processingJobs.id, candidate.id),
+          or(
+            eq(processingJobs.status, "queued"),
+            and(eq(processingJobs.status, "running"), lte(processingJobs.leaseUntil, now)),
+          ),
+        ),
+      )
+      .returning();
+
+    return updatedRows[0] ?? null;
+  });
+
+  if (!claimedJob) {
+    const detail = await getWorkspaceSourceDetail(db, params);
+    const terminal: SourceStatus[] = ["ready", "needs_ocr", "failed", "cancelled"];
+    return {
+      progressed: false,
+      finished: terminal.includes(detail.source.status),
+      source: detail.source,
+    };
+  }
+
+  const [source] = await db
+    .select()
+    .from(sources)
+    .where(and(eq(sources.workspaceId, params.workspaceId), eq(sources.id, claimedJob.sourceId)))
+    .limit(1);
+
+  const [version] = await db
+    .select()
+    .from(sourceVersions)
+    .where(
+      and(
+        eq(sourceVersions.workspaceId, params.workspaceId),
+        eq(sourceVersions.id, claimedJob.sourceVersionId),
+      ),
+    )
+    .limit(1);
+
+  if (!source || !version || source.deletedAt || source.status === "cancelled") {
+    await db
+      .update(processingJobs)
+      .set({ status: "cancelled", leaseUntil: null, updatedAt: new Date() })
+      .where(eq(processingJobs.id, claimedJob.id));
+    const detail = await getWorkspaceSourceDetail(db, params);
+    return { progressed: true, finished: true, source: detail.source };
+  }
+
+  try {
+    if (claimedJob.stage === "validate") {
+      if (!version.blobKey) {
+        throw new AppError(400, "BAD_REQUEST", "Blob ausente para validação.");
+      }
+      const bytes = await storage.getPrivateBuffer(version.blobKey);
+      if (!bytes) {
+        throw new AppError(400, "BAD_REQUEST", "Arquivo não encontrado no armazenamento privado.");
+      }
+
+      try {
+        validateFileMagicAndSafety(source.type, bytes);
+      } catch (validationErr) {
+        // Arquivo inválido/perigoso em quarentena: excluir imediatamente do blob
+        await storage.deletePrivate(version.blobKey);
+        throw validationErr;
+      }
+
+      const sha256 = computeSha256(bytes);
+
+      // Detecta duplicado informativo dentro do mesmo workspace (sem vazar entre usuários)
+      const dup = await db
+        .select({ id: sources.id })
+        .from(sources)
+        .where(
+          and(
+            eq(sources.workspaceId, params.workspaceId),
+            eq(sources.sha256, sha256),
+            isNull(sources.deletedAt),
+            sql`${sources.id} <> ${source.id}`,
+          ),
+        )
+        .limit(1);
+
+      await db
+        .update(sourceVersions)
+        .set({
+          sha256,
+          sizeBytes: bytes.byteLength,
+          status: "extracting",
+          metadata: { duplicateOfSourceId: dup[0]?.id ?? null },
+          updatedAt: new Date(),
+        })
+        .where(eq(sourceVersions.id, version.id));
+
+      await db
+        .update(sources)
+        .set({
+          sha256,
+          sizeBytes: bytes.byteLength,
+          status: "extracting",
+          updatedAt: new Date(),
+        })
+        .where(eq(sources.id, source.id));
+
+      await db
+        .update(processingJobs)
+        .set({ status: "completed", progressPct: 25, leaseUntil: null, updatedAt: new Date() })
+        .where(eq(processingJobs.id, claimedJob.id));
+
+      await enqueueStageIfMissing(db, {
+        workspaceId: params.workspaceId,
+        sourceId: source.id,
+        sourceVersionId: version.id,
+        stage: "extract",
+        progressPct: 30,
+      });
+
+      const detail = await getWorkspaceSourceDetail(db, params);
+      return { progressed: true, finished: false, source: detail.source };
+    }
+
+    if (claimedJob.stage === "extract") {
+      if (!version.blobKey) {
+        throw new AppError(400, "BAD_REQUEST", "Blob ausente para extração.");
+      }
+      const bytes = await storage.getPrivateBuffer(version.blobKey);
+      if (!bytes) {
+        throw new AppError(400, "BAD_REQUEST", "Arquivo não encontrado no armazenamento privado.");
+      }
+
+      let pages: ExtractedPage[];
+      let totalPages = 1;
+
+      if (source.type === "pdf") {
+        const pdfResult = await extractPdfPages(bytes);
+        totalPages = pdfResult.totalPages;
+        if (pdfResult.status === "needs_ocr") {
+          const msg =
+            "PDF sem camada de texto detectável (possivelmente escaneado). OCR não está ativo nesta etapa.";
+          await db
+            .update(sourceVersions)
+            .set({ status: "needs_ocr", pageCount: totalPages, sanitizedError: msg, updatedAt: new Date() })
+            .where(eq(sourceVersions.id, version.id));
+          await db
+            .update(sources)
+            .set({ status: "needs_ocr", pageCount: totalPages, sanitizedError: msg, updatedAt: new Date() })
+            .where(eq(sources.id, source.id));
+          await db
+            .update(processingJobs)
+            .set({
+              status: "needs_ocr",
+              progressPct: 100,
+              sanitizedError: msg,
+              leaseUntil: null,
+              updatedAt: new Date(),
+            })
+            .where(eq(processingJobs.id, claimedJob.id));
+          const detail = await getWorkspaceSourceDetail(db, params);
+          return { progressed: true, finished: true, source: detail.source };
+        }
+        pages = pdfResult.pages;
+      } else {
+        const text = new TextDecoder("utf-8").decode(bytes).normalize("NFC");
+        pages = [{ pageNumber: 1, text }];
+      }
+
+      // Persiste páginas serializadas em rawText (JSON de páginas) para a etapa seguinte ser retomável
+      await db
+        .update(sourceVersions)
+        .set({
+          rawText: JSON.stringify(pages),
+          pageCount: totalPages,
+          status: "chunking",
+          updatedAt: new Date(),
+        })
+        .where(eq(sourceVersions.id, version.id));
+
+      await db
+        .update(sources)
+        .set({ pageCount: totalPages, status: "chunking", updatedAt: new Date() })
+        .where(eq(sources.id, source.id));
+
+      await db
+        .update(processingJobs)
+        .set({ status: "completed", progressPct: 55, leaseUntil: null, updatedAt: new Date() })
+        .where(eq(processingJobs.id, claimedJob.id));
+
+      await enqueueStageIfMissing(db, {
+        workspaceId: params.workspaceId,
+        sourceId: source.id,
+        sourceVersionId: version.id,
+        stage: "chunk",
+        progressPct: 60,
+      });
+
+      const detail = await getWorkspaceSourceDetail(db, params);
+      return { progressed: true, finished: false, source: detail.source };
+    }
+
+    if (claimedJob.stage === "chunk") {
+      if (!version.rawText) {
+        throw new AppError(400, "BAD_REQUEST", "Conteúdo extraído ausente para fragmentação.");
+      }
+
+      let pages: ExtractedPage[];
+      if (source.type === "pasted_text") {
+        pages = [{ pageNumber: 1, text: version.rawText }];
+      } else {
+        try {
+          pages = JSON.parse(version.rawText) as ExtractedPage[];
+        } catch {
+          pages = [{ pageNumber: 1, text: version.rawText }];
+        }
+      }
+
+      const chunks = chunkExtractedPages(pages);
+      if (chunks.length === 0) {
+        throw new AppError(400, "BAD_REQUEST", "Nenhum trecho textual útil foi encontrado na fonte.");
+      }
+
+      await db.transaction(async (tx) => {
+        // Idempotente: limpa chunks anteriores desta versão antes de gravar
+        await tx
+          .delete(sourceChunks)
+          .where(
+            and(
+              eq(sourceChunks.workspaceId, params.workspaceId),
+              eq(sourceChunks.sourceVersionId, version.id),
+            ),
+          );
+
+        await tx.insert(sourceChunks).values(
+          chunks.map((c) => ({
+            workspaceId: params.workspaceId,
+            sourceId: source.id,
+            sourceVersionId: version.id,
+            ordinal: c.ordinal,
+            pageStart: c.pageStart,
+            pageEnd: c.pageEnd,
+            charStart: c.charStart,
+            charEnd: c.charEnd,
+            sectionPath: c.sectionPath,
+            text: c.text,
+            contentHash: c.contentHash,
+            tokenEstimate: c.tokenEstimate,
+          })),
+        );
+
+        await tx
+          .update(sourceVersions)
+          .set({ status: "indexing", updatedAt: new Date() })
+          .where(eq(sourceVersions.id, version.id));
+
+        await tx
+          .update(sources)
+          .set({ status: "indexing", updatedAt: new Date() })
+          .where(eq(sources.id, source.id));
+      });
+
+      await db
+        .update(processingJobs)
+        .set({ status: "completed", progressPct: 80, leaseUntil: null, updatedAt: new Date() })
+        .where(eq(processingJobs.id, claimedJob.id));
+
+      await enqueueStageIfMissing(db, {
+        workspaceId: params.workspaceId,
+        sourceId: source.id,
+        sourceVersionId: version.id,
+        stage: "index_fts",
+        progressPct: 85,
+      });
+
+      const detail = await getWorkspaceSourceDetail(db, params);
+      return { progressed: true, finished: false, source: detail.source };
+    }
+
+    if (claimedJob.stage === "index_fts") {
+      // FTS GIN index no PostgreSQL já é mantido automaticamente ao inserir em source_chunks.
+      // Cria/atualiza nó real no knowledge_nodes (base para Fase 3 Graph 3D) e invalida cache IA do workspace.
+      await db.transaction(async (tx) => {
+        await tx
+          .insert(knowledgeNodes)
+          .values({
+            workspaceId: params.workspaceId,
+            kind: "source",
+            resourceId: source.id,
+            label: source.title,
+            clusterKey: source.type,
+          })
+          .onConflictDoUpdate({
+            target: [knowledgeNodes.workspaceId, knowledgeNodes.kind, knowledgeNodes.resourceId],
+            set: { label: source.title, updatedAt: new Date() },
+          });
+
+        await tx
+          .delete(aiResponseCache)
+          .where(eq(aiResponseCache.workspaceId, params.workspaceId));
+
+        await tx
+          .update(sourceVersions)
+          .set({ status: "ready", sanitizedError: null, updatedAt: new Date() })
+          .where(eq(sourceVersions.id, version.id));
+
+        await tx
+          .update(sources)
+          .set({ status: "ready", sanitizedError: null, updatedAt: new Date() })
+          .where(eq(sources.id, source.id));
+      });
+
+      // Verifica se embeddings externos estão consentidos e disponíveis
+      const [aiSettings] = await db
+        .select()
+        .from(workspaceAiSettings)
+        .where(eq(workspaceAiSettings.workspaceId, params.workspaceId))
+        .limit(1);
+
+      const shouldEmbed = Boolean(
+        aiSettings?.consentGranted && aiSettings?.embeddingsEnabled && embeddingProvider,
+      );
+
+      await db
+        .update(processingJobs)
+        .set({
+          status: "completed",
+          progressPct: shouldEmbed ? 90 : 100,
+          leaseUntil: null,
+          updatedAt: new Date(),
+        })
+        .where(eq(processingJobs.id, claimedJob.id));
+
+      if (shouldEmbed) {
+        await enqueueStageIfMissing(db, {
+          workspaceId: params.workspaceId,
+          sourceId: source.id,
+          sourceVersionId: version.id,
+          stage: "index_embeddings",
+          progressPct: 92,
+        });
+        const detail = await getWorkspaceSourceDetail(db, params);
+        return { progressed: true, finished: false, source: detail.source };
+      }
+
+      const detail = await getWorkspaceSourceDetail(db, params);
+      return { progressed: true, finished: true, source: detail.source };
+    }
+
+    if (claimedJob.stage === "index_embeddings") {
+      if (!embeddingProvider) {
+        await db
+          .update(processingJobs)
+          .set({ status: "completed", progressPct: 100, leaseUntil: null, updatedAt: new Date() })
+          .where(eq(processingJobs.id, claimedJob.id));
+        const detail = await getWorkspaceSourceDetail(db, params);
+        return { progressed: true, finished: true, source: detail.source };
+      }
+
+      const chunks = await db
+        .select()
+        .from(sourceChunks)
+        .where(
+          and(
+            eq(sourceChunks.workspaceId, params.workspaceId),
+            eq(sourceChunks.sourceVersionId, version.id),
+          ),
+        )
+        .orderBy(asc(sourceChunks.ordinal));
+
+      const batchSize = 16;
+      for (let i = 0; i < chunks.length; i += batchSize) {
+        const batch = chunks.slice(i, i + batchSize);
+        const vectors = await embeddingProvider.embedBatch(batch.map((c) => c.text));
+        for (let j = 0; j < batch.length; j += 1) {
+          const chunk = batch[j]!;
+          const vec = vectors[j];
+          if (!vec || vec.length !== embeddingProvider.dimensions) continue;
+          await db
+            .insert(chunkEmbeddings)
+            .values({
+              workspaceId: params.workspaceId,
+              chunkId: chunk.id,
+              sourceVersionId: version.id,
+              provider: embeddingProvider.providerName,
+              model: embeddingProvider.modelId,
+              modelVersion: embeddingProvider.modelVersion,
+              dimension: embeddingProvider.dimensions,
+              embedding: vec,
+            })
+            .onConflictDoNothing();
+        }
+      }
+
+      await db
+        .update(processingJobs)
+        .set({ status: "completed", progressPct: 100, leaseUntil: null, updatedAt: new Date() })
+        .where(eq(processingJobs.id, claimedJob.id));
+
+      const detail = await getWorkspaceSourceDetail(db, params);
+      return { progressed: true, finished: true, source: detail.source };
+    }
+
+    const detail = await getWorkspaceSourceDetail(db, params);
+    return { progressed: false, finished: true, source: detail.source };
+  } catch (err) {
+    const isClientRejection = err instanceof AppError && err.status >= 400 && err.status < 500;
+    const sanitizedError =
+      err instanceof AppError
+        ? err.message
+        : "Falha temporária durante o processamento da fonte. Tente retomar.";
+
+    const exhausted = isClientRejection || claimedJob.attempts >= claimedJob.maxAttempts;
+    const backoffSeconds = Math.min(300, 5 * 2 ** claimedJob.attempts);
+    const nextRunAt = new Date(Date.now() + backoffSeconds * 1000);
+
+    await db
+      .update(processingJobs)
+      .set({
+        status: exhausted ? "failed" : "queued",
+        leaseUntil: null,
+        nextRunAt: exhausted ? new Date() : nextRunAt,
+        sanitizedError,
+        updatedAt: new Date(),
+      })
+      .where(eq(processingJobs.id, claimedJob.id));
+
+    if (exhausted) {
+      await db
+        .update(sourceVersions)
+        .set({ status: "failed", sanitizedError, updatedAt: new Date() })
+        .where(eq(sourceVersions.id, version.id));
+      await db
+        .update(sources)
+        .set({ status: "failed", sanitizedError, updatedAt: new Date() })
+        .where(eq(sources.id, source.id));
+    }
+
+    const detail = await getWorkspaceSourceDetail(db, params);
+    return { progressed: true, finished: exhausted, source: detail.source };
+  }
+}
+
+export async function runAllSourceStepsUntilPause(
+  db: VertexDatabase,
+  storage: PrivateBlobStorage,
+  embeddingProvider: EmbeddingProvider | null,
+  params: { workspaceId: string; sourceId: string; requestId: string; maxSteps?: number },
+): Promise<SourceDTO> {
+  const maxSteps = params.maxSteps ?? 6;
+  let lastResult = await runSourceProcessingStep(db, storage, embeddingProvider, params);
+  for (let i = 1; i < maxSteps && !lastResult.finished && lastResult.progressed; i += 1) {
+    lastResult = await runSourceProcessingStep(db, storage, embeddingProvider, params);
+  }
+  return lastResult.source;
+}
+
+export async function cancelSourceProcessing(
+  db: VertexDatabase,
+  params: { workspaceId: string; sourceId: string; userId: string; requestId: string },
+): Promise<SourceDTO> {
+  const idCheck = sourceIdSchema.safeParse(params.sourceId);
+  if (!idCheck.success) {
+    throw new AppError(400, "BAD_REQUEST", "Identificador de fonte inválido.");
+  }
+
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    await tx
+      .update(processingJobs)
+      .set({ status: "cancelled", leaseUntil: null, updatedAt: now })
+      .where(
+        and(
+          eq(processingJobs.workspaceId, params.workspaceId),
+          eq(processingJobs.sourceId, idCheck.data),
+          inArray(processingJobs.status, ["queued", "running"]),
+        ),
+      );
+
+    await tx
+      .update(sources)
+      .set({ status: "cancelled", updatedAt: now })
+      .where(
+        and(
+          eq(sources.workspaceId, params.workspaceId),
+          eq(sources.id, idCheck.data),
+          isNull(sources.deletedAt),
+        ),
+      );
+
+    await tx.insert(auditLogs).values({
+      workspaceId: params.workspaceId,
+      actorUserId: params.userId,
+      action: "source.processing_cancelled",
+      resourceType: "source",
+      resourceId: idCheck.data,
+      requestId: params.requestId,
+    });
+  });
+
+  const detail = await getWorkspaceSourceDetail(db, params);
+  return detail.source;
+}
+
+export async function reprocessSource(
+  db: VertexDatabase,
+  params: { workspaceId: string; sourceId: string; userId: string; requestId: string },
+): Promise<SourceDTO> {
+  const idCheck = sourceIdSchema.safeParse(params.sourceId);
+  if (!idCheck.success) {
+    throw new AppError(400, "BAD_REQUEST", "Identificador de fonte inválido.");
+  }
+
+  const [source] = await db
+    .select()
+    .from(sources)
+    .where(
+      and(
+        eq(sources.workspaceId, params.workspaceId),
+        eq(sources.id, idCheck.data),
+        isNull(sources.deletedAt),
+      ),
+    )
+    .limit(1);
+
+  if (!source || !source.activeVersionId) {
+    throw new AppError(404, "NOT_FOUND", "Fonte não encontrada.");
+  }
+
+  const firstStage: JobStage = source.type === "pasted_text" ? "chunk" : "validate";
+
+  await db.transaction(async (tx) => {
+    await tx
+      .delete(processingJobs)
+      .where(
+        and(
+          eq(processingJobs.workspaceId, params.workspaceId),
+          eq(processingJobs.sourceVersionId, source.activeVersionId!),
+        ),
+      );
+
+    await tx
+      .update(sources)
+      .set({ status: "queued", sanitizedError: null, updatedAt: new Date() })
+      .where(eq(sources.id, source.id));
+
+    await tx
+      .update(sourceVersions)
+      .set({ status: "queued", sanitizedError: null, updatedAt: new Date() })
+      .where(eq(sourceVersions.id, source.activeVersionId!));
+
+    await tx.insert(processingJobs).values({
+      workspaceId: params.workspaceId,
+      sourceId: source.id,
+      sourceVersionId: source.activeVersionId!,
+      stage: firstStage,
+      status: "queued",
+      attempts: 0,
+      maxAttempts: SOURCE_LIMITS.maxJobAttempts,
+      idempotencyKey: buildIdempotencyKey(source.activeVersionId!, firstStage),
+      progressPct: 5,
+    });
+
+    await tx.insert(auditLogs).values({
+      workspaceId: params.workspaceId,
+      actorUserId: params.userId,
+      action: "source.reprocess_requested",
+      resourceType: "source",
+      resourceId: source.id,
+      requestId: params.requestId,
+    });
+  });
+
+  const detail = await getWorkspaceSourceDetail(db, params);
+  return detail.source;
+}
+
+export async function deleteWorkspaceSource(
+  db: VertexDatabase,
+  storage: PrivateBlobStorage,
+  params: { workspaceId: string; sourceId: string; userId: string; requestId: string },
+): Promise<void> {
+  const idCheck = sourceIdSchema.safeParse(params.sourceId);
+  if (!idCheck.success) {
+    throw new AppError(400, "BAD_REQUEST", "Identificador de fonte inválido.");
+  }
+
+  const [source] = await db
+    .select()
+    .from(sources)
+    .where(
+      and(
+        eq(sources.workspaceId, params.workspaceId),
+        eq(sources.id, idCheck.data),
+        isNull(sources.deletedAt),
+      ),
+    )
+    .limit(1);
+
+  if (!source) {
+    throw new AppError(404, "NOT_FOUND", "Fonte não encontrada.");
+  }
+
+  const versions = await db
+    .select({ blobKey: sourceVersions.blobKey })
+    .from(sourceVersions)
+    .where(
+      and(
+        eq(sourceVersions.workspaceId, params.workspaceId),
+        eq(sourceVersions.sourceId, source.id),
+      ),
+    );
+
+  // Limpa blobs privados antes/junto do tombstone
+  for (const v of versions) {
+    if (v.blobKey) {
+      await storage.deletePrivate(v.blobKey);
+    }
+  }
+
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    await tx
+      .delete(sourceChunks)
+      .where(
+        and(eq(sourceChunks.workspaceId, params.workspaceId), eq(sourceChunks.sourceId, source.id)),
+      );
+
+    await tx
+      .delete(processingJobs)
+      .where(
+        and(
+          eq(processingJobs.workspaceId, params.workspaceId),
+          eq(processingJobs.sourceId, source.id),
+        ),
+      );
+
+    await tx
+      .delete(knowledgeNodes)
+      .where(
+        and(
+          eq(knowledgeNodes.workspaceId, params.workspaceId),
+          eq(knowledgeNodes.kind, "source"),
+          eq(knowledgeNodes.resourceId, source.id),
+        ),
+      );
+
+    await tx
+      .delete(aiResponseCache)
+      .where(eq(aiResponseCache.workspaceId, params.workspaceId));
+
+    await tx
+      .update(sources)
+      .set({ deletedAt: now, updatedAt: now })
+      .where(eq(sources.id, source.id));
+
+    await tx.insert(auditLogs).values({
+      workspaceId: params.workspaceId,
+      actorUserId: params.userId,
+      action: "source.deleted",
+      resourceType: "source",
+      resourceId: source.id,
+      requestId: params.requestId,
+      metadata: { blobsRemoved: versions.filter((v) => Boolean(v.blobKey)).length },
+    });
+  });
+}

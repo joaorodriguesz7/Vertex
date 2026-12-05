@@ -56,11 +56,26 @@ test.describe("VERTEX Foundation — Landing, Auth, A11y & Responsividade", () =
     expect(axeResults.violations).toEqual([]);
   });
 
-  test("API /api/workspaces bloqueia acesso não autenticado/não configurado corretamente", async ({
+  test("API /api/workspaces e rotas scoped de Sources/Intelligence bloqueiam acesso sem sessão", async ({
     request,
   }) => {
     const res = await request.get("/api/workspaces");
-    // 401 se auth configurada sem sessão, ou 503 se ambiente ainda sem DATABASE_URL/BETTER_AUTH_SECRET
     expect([401, 503]).toContain(res.status());
+
+    const sourcesRes = await request.get(
+      "/api/workspaces/00000000-0000-4000-8000-000000000001/sources",
+    );
+    expect([401, 503]).toContain(sourcesRes.status());
+
+    const searchRes = await request.get(
+      "/api/workspaces/00000000-0000-4000-8000-000000000001/search?q=teste",
+    );
+    expect([401, 503]).toContain(searchRes.status());
+
+    const chatRes = await request.post(
+      "/api/workspaces/00000000-0000-4000-8000-000000000001/intelligence/chat",
+      { data: { question: "teste" } },
+    );
+    expect([401, 403, 503]).toContain(chatRes.status());
   });
 });

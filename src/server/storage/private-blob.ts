@@ -1,0 +1,278 @@
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { del, get as vercelBlobGet, head as vercelBlobHead, put as vercelBlobPut } from "@vercel/blob";
+import { AppError } from "@/server/security/errors";
+
+export interface PrivateBlobHead {
+  sizeBytes: number;
+  contentType: string;
+}
+
+export interface PrivateBlobSlice {
+  data: Uint8Array;
+  totalSize: number;
+  contentType: string;
+}
+
+export interface PrivateBlobStorage {
+  readonly mode: "vercel-blob" | "local-fs" | "memory";
+  putPrivate(
+    blobKey: string,
+    bytes: Uint8Array,
+    contentType: string,
+  ): Promise<{ blobKey: string; sizeBytes: number }>;
+  headPrivate(blobKey: string): Promise<PrivateBlobHead | null>;
+  getPrivateBuffer(blobKey: string): Promise<Uint8Array | null>;
+  getPrivateSlice(blobKey: string, start: number, end: number): Promise<PrivateBlobSlice | null>;
+  deletePrivate(blobKey: string): Promise<void>;
+}
+
+function assertSafeBlobKey(blobKey: string): string {
+  const normalized = blobKey.replace(/^\/+/, "");
+  if (!normalized || normalized.includes("..") || normalized.includes("\\")) {
+    throw new AppError(400, "BAD_REQUEST", "Chave de armazenamento inválida.");
+  }
+  return normalized;
+}
+
+async function streamToUint8Array(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalLength = 0;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      chunks.push(value);
+      totalLength += value.byteLength;
+    }
+  }
+
+  const out = new Uint8Array(totalLength);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
+export class VercelBlobPrivateStorage implements PrivateBlobStorage {
+  readonly mode = "vercel-blob" as const;
+
+  constructor(private readonly token: string) {}
+
+  async putPrivate(
+    blobKey: string,
+    bytes: Uint8Array,
+    contentType: string,
+  ): Promise<{ blobKey: string; sizeBytes: number }> {
+    const safeKey = assertSafeBlobKey(blobKey);
+    const result = await vercelBlobPut(safeKey, Buffer.from(bytes), {
+      access: "private",
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      contentType,
+      token: this.token,
+    });
+    return { blobKey: result.pathname, sizeBytes: bytes.byteLength };
+  }
+
+  async headPrivate(blobKey: string): Promise<PrivateBlobHead | null> {
+    const safeKey = assertSafeBlobKey(blobKey);
+    try {
+      const meta = await vercelBlobHead(safeKey, { token: this.token });
+      return { sizeBytes: meta.size, contentType: meta.contentType };
+    } catch {
+      return null;
+    }
+  }
+
+  async getPrivateBuffer(blobKey: string): Promise<Uint8Array | null> {
+    const safeKey = assertSafeBlobKey(blobKey);
+    const result = await vercelBlobGet(safeKey, {
+      access: "private",
+      useCache: false,
+      token: this.token,
+    });
+    if (!result || result.statusCode !== 200 || !result.stream) {
+      return null;
+    }
+    return streamToUint8Array(result.stream);
+  }
+
+  async getPrivateSlice(
+    blobKey: string,
+    start: number,
+    end: number,
+  ): Promise<PrivateBlobSlice | null> {
+    const full = await this.getPrivateBuffer(blobKey);
+    if (!full) return null;
+    const meta = await this.headPrivate(blobKey);
+    const clampedStart = Math.max(0, Math.min(start, full.byteLength));
+    const clampedEnd = Math.max(clampedStart, Math.min(end, full.byteLength - 1));
+    return {
+      data: full.slice(clampedStart, clampedEnd + 1),
+      totalSize: full.byteLength,
+      contentType: meta?.contentType ?? "application/octet-stream",
+    };
+  }
+
+  async deletePrivate(blobKey: string): Promise<void> {
+    const safeKey = assertSafeBlobKey(blobKey);
+    try {
+      await del(safeKey, { token: this.token });
+    } catch {
+      // ignora se já removido
+    }
+  }
+}
+
+export class LocalFilesystemPrivateStorage implements PrivateBlobStorage {
+  readonly mode = "local-fs" as const;
+  private readonly rootDir: string;
+
+  constructor(rootDir?: string) {
+    this.rootDir = path.resolve(
+      /* turbopackIgnore: true */ rootDir ?? path.join(/* turbopackIgnore: true */ process.cwd(), ".local-blobs"),
+    );
+  }
+
+  private resolveSafePath(blobKey: string): string {
+    const safeKey = assertSafeBlobKey(blobKey);
+    const full = path.resolve(/* turbopackIgnore: true */ this.rootDir, safeKey);
+    if (!full.startsWith(this.rootDir + path.sep)) {
+      throw new AppError(400, "BAD_REQUEST", "Caminho de armazenamento não permitido.");
+    }
+    return full;
+  }
+
+  async putPrivate(
+    blobKey: string,
+    bytes: Uint8Array,
+    contentType: string,
+  ): Promise<{ blobKey: string; sizeBytes: number }> {
+    const safeKey = assertSafeBlobKey(blobKey);
+    const target = this.resolveSafePath(safeKey);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, bytes);
+    await writeFile(`${target}.meta.json`, JSON.stringify({ contentType, sizeBytes: bytes.byteLength }));
+    return { blobKey: safeKey, sizeBytes: bytes.byteLength };
+  }
+
+  async headPrivate(blobKey: string): Promise<PrivateBlobHead | null> {
+    const target = this.resolveSafePath(blobKey);
+    try {
+      const info = await stat(target);
+      let contentType = "application/octet-stream";
+      try {
+        const metaRaw = await readFile(`${target}.meta.json`, "utf8");
+        const parsed = JSON.parse(metaRaw) as { contentType?: string };
+        if (parsed.contentType) contentType = parsed.contentType;
+      } catch {
+        // usa fallback
+      }
+      return { sizeBytes: info.size, contentType };
+    } catch {
+      return null;
+    }
+  }
+
+  async getPrivateBuffer(blobKey: string): Promise<Uint8Array | null> {
+    const target = this.resolveSafePath(blobKey);
+    try {
+      const buf = await readFile(target);
+      return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+    } catch {
+      return null;
+    }
+  }
+
+  async getPrivateSlice(
+    blobKey: string,
+    start: number,
+    end: number,
+  ): Promise<PrivateBlobSlice | null> {
+    const full = await this.getPrivateBuffer(blobKey);
+    if (!full) return null;
+    const head = await this.headPrivate(blobKey);
+    const clampedStart = Math.max(0, Math.min(start, full.byteLength));
+    const clampedEnd = Math.max(clampedStart, Math.min(end, full.byteLength - 1));
+    return {
+      data: full.slice(clampedStart, clampedEnd + 1),
+      totalSize: full.byteLength,
+      contentType: head?.contentType ?? "application/octet-stream",
+    };
+  }
+
+  async deletePrivate(blobKey: string): Promise<void> {
+    const target = this.resolveSafePath(blobKey);
+    await rm(target, { force: true });
+    await rm(`${target}.meta.json`, { force: true });
+  }
+}
+
+export class MemoryPrivateBlobStorage implements PrivateBlobStorage {
+  readonly mode = "memory" as const;
+  private readonly store = new Map<string, { bytes: Uint8Array; contentType: string }>();
+
+  async putPrivate(
+    blobKey: string,
+    bytes: Uint8Array,
+    contentType: string,
+  ): Promise<{ blobKey: string; sizeBytes: number }> {
+    const safeKey = assertSafeBlobKey(blobKey);
+    this.store.set(safeKey, { bytes: new Uint8Array(bytes), contentType });
+    return { blobKey: safeKey, sizeBytes: bytes.byteLength };
+  }
+
+  async headPrivate(blobKey: string): Promise<PrivateBlobHead | null> {
+    const item = this.store.get(assertSafeBlobKey(blobKey));
+    return item ? { sizeBytes: item.bytes.byteLength, contentType: item.contentType } : null;
+  }
+
+  async getPrivateBuffer(blobKey: string): Promise<Uint8Array | null> {
+    const item = this.store.get(assertSafeBlobKey(blobKey));
+    return item ? new Uint8Array(item.bytes) : null;
+  }
+
+  async getPrivateSlice(
+    blobKey: string,
+    start: number,
+    end: number,
+  ): Promise<PrivateBlobSlice | null> {
+    const item = this.store.get(assertSafeBlobKey(blobKey));
+    if (!item) return null;
+    const clampedStart = Math.max(0, Math.min(start, item.bytes.byteLength));
+    const clampedEnd = Math.max(clampedStart, Math.min(end, item.bytes.byteLength - 1));
+    return {
+      data: item.bytes.slice(clampedStart, clampedEnd + 1),
+      totalSize: item.bytes.byteLength,
+      contentType: item.contentType,
+    };
+  }
+
+  async deletePrivate(blobKey: string): Promise<void> {
+    this.store.delete(assertSafeBlobKey(blobKey));
+  }
+}
+
+export function isVercelBlobConfigured(): boolean {
+  return Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim());
+}
+
+export function getPrivateBlobStorage(): PrivateBlobStorage {
+  const token = process.env.BLOB_READ_WRITE_TOKEN?.trim();
+  if (token) {
+    return new VercelBlobPrivateStorage(token);
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new AppError(
+      503,
+      "SERVICE_UNAVAILABLE",
+      "Armazenamento privado indisponível: BLOB_READ_WRITE_TOKEN não configurada.",
+    );
+  }
+  return new LocalFilesystemPrivateStorage();
+}

@@ -1,8 +1,10 @@
 # ADR-0003: Inteligência (RAG Híbrido), Privacidade, Consentimento e Orçamento Zero
 
-- **Status:** Proposto (Fase 0 — validação de conta/modelos na Fase 2)
+- **Status:** Aceito (implementado e validado na Fase 2 em 05/12/2026; verificação final de modelo na conta Google AI Studio pendente de credencial local)
 - **Data:** 2026-12-05
 - **Escopo:** Integração Gemini via Vercel AI SDK, embeddings/versionamento, consentimento explícito de privacidade, defesa contra prompt injection, citações verificáveis e degradação graciosa sem IA.
+
+> **Atualização Fase 2 (05/12/2026):** Versões instaladas e verificadas: `ai@7.1.0` e `@ai-sdk/google@4.0.132` (`createGoogleGenerativeAI` + `embeddingModel`). Busca híbrida FTS `portuguese` + `pgvector` (768 dims MRL) + RRF, consentimento obrigatório/revogável, cota diária atômica em PostgreSQL, validação server-side anti-citação-forjada e recusa sem evidência validados em `tests/integration/knowledge-core.test.ts`. Teste real opt-in contra a API Gemini permanece pendente de `GOOGLE_GENERATIVE_AI_API_KEY` + `AI_GENERATION_MODEL` em `.env.local`.
 
 ---
 

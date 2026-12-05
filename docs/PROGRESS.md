@@ -1,74 +1,59 @@
 # VERTEX — Progress Log
-Atualizado em 05/12/2026 — **Fase 1 (Foundation) concluída**; aguardando autorização para Fase 2.
+Atualizado em 05/12/2026 — **Fase 2 (Knowledge Core) concluída**; aguardando autorização para commit/push e Fase 3.
 
 | Entrega | Status |
 |---|---|
 | Marca, slogan e direção visual | aprovados; wordmark provisório `VERTEX` em uso (SVG final Logo 02 pendente) |
 | Escopo v1.1 (seis módulos) | aprovado e preservado integralmente |
-| Arquitetura e Design System | especificados; ADRs 0001–0005 registrados (ADR-0001 aceito na Fase 1) |
+| Arquitetura e Design System | especificados; ADRs 0001, 0002 e 0003 aceitos; ADRs 0004–0005 prontos |
 | Creative Engineering Blueprint (Graph 3D Nível 3) | especificado + ADR-0004 validado; implementação na Fase 3 |
 | **Fase 0 — Blueprint & Validation** | **concluída em 05/12/2026** |
-| **Fase 1 — Foundation** | **concluída em 05/12/2026 (todos os gates verdes)** |
-| Fases 2–6 | pendentes (aguardando autorização explícita) |
+| **Fase 1 — Foundation** | **concluída em 05/12/2026 (commit `b5453c3` enviado ao GitHub)** |
+| **Fase 2 — Knowledge Core** | **concluída em 05/12/2026 (todos os gates verdes)** |
+| Fases 3–6 | pendentes (aguardando autorização explícita) |
 
 ---
 
-## Registro da Fase 1 — Foundation
+## Registro da Fase 2 — Knowledge Core
 
-- **Data, fase, commit/base:** 05/12/2026 | Fase 1 — Foundation | Repositório Git inicializado na raiz (`/Users/joaopaulo/Projetos Faculdade/Vertex`), sem commit automático (aguardando autorização de checkpoint).
+- **Data, fase, commit/base:** 05/12/2026 | Fase 2 — Knowledge Core | Base: `b5453c3` (`main`); alterações locais prontas aguardando autorização de commit em português simples.
+- **Dependências adicionadas (estritamente Fase 2):** `@vercel/blob@2.9.0`, `unpdf@2.2.3`, `pdfjs-dist@6.5.438`, `ai@7.1.0`, `@ai-sdk/google@4.0.132`.
 - **Arquivos e contratos modificados/criados:**
-  - Organização do repo: conteúdo de `VERTEX_Kit_Antigravity/` promovido para a raiz (`AGENTS.md`, `PROMPT_MESTRE.md`, `LEIA_PRIMEIRO.md`, `docs/`), `git init` executado.
-  - Scaffold & Configuração: `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `tsconfig.json` (`strict`, `noUncheckedIndexedAccess`), `next.config.ts` (CSP e headers de segurança), `postcss.config.mjs`, `eslint.config.mjs`, `.prettierrc`, `.gitignore`, `.env.example`, `drizzle.config.ts`, `vitest.config.ts`, `playwright.config.ts`, `.github/workflows/ci.yml` (permissões mínimas `contents: read`).
-  - Design System *Editorial Precision* (`src/app/globals.css`, `src/design-system/`): tokens semânticos Light/Dark + Graph Midnight `#0F172A`, fontes locais `GeistSans`/`GeistMono`, wordmark provisório `VERTEX`, primitives (`Button`, `Input`, `Textarea`, `Dialog`, `Skeleton`, `EmptyState`, `ErrorBanner`, `Badge`), tema Light/Dark persistido, Command Palette (`Cmd/Ctrl+K`) e `AppShell` responsivo (sidebar desktop 240px/rail 64px, drawer tablet, bottom nav mobile com `Início`, `Fontes`, `Graph`, `Notas`, `Mais` dando acesso a todos os 6 módulos).
-  - Dados, Migrations & Segurança (`src/server/db/`, `src/server/auth/`, `src/server/security/`, `db/migrations/0000_brainy_chat.sql`): schema PostgreSQL Drizzle (`user`, `session`, `account`, `verification`, `workspaces`, `workspace_members`, `audit_logs`), migration SQL versionada, adaptador Neon/Postgres, Better Auth (e-mail/senha, cookies `HttpOnly/SameSite/Secure`, `nextCookies`), guarda CSRF `assertSameOrigin`, erros tipados com `requestId` sem stack traces e logger mínimo sem conteúdo sensível.
-  - Módulo Workspaces (`src/modules/workspaces/{domain,application,infrastructure,ui}` + `src/app/api/workspaces/**`, `/api/auth/[...all]`, `/api/health`): CRUD completo com transações atômicas, isolamento por membro (`workspace_id`), autorização por papel (`owner`/`editor`/`viewer`), soft delete (tombstone) e `audit_logs`.
-  - Telas reais: Landing (`/`), Auth (`/entrar`, `/criar-conta`), Workspaces (`/workspaces`), Workspace Overview (`/w/[workspaceId]`), Configurações operacionais (`/w/[workspaceId]/settings`), rotas transparentes dos 6 módulos (`/sources`, `/intelligence`, `/graph`, `/notes`, `/documents`, `/canvas` sem botões falsos) e `not-found.tsx`.
-  - Testes & Fixtures (`tests/fixtures/users-and-workspaces.ts`, `tests/unit/design-tokens.test.ts`, `tests/unit/security-guards.test.ts`, `tests/integration/migrations.test.ts`, `tests/integration/workspace-isolation.test.ts`, `tests/e2e/foundation.spec.ts`).
+  - Banco & Migration: `src/server/db/schema.ts` expandido (19 tabelas com FKs compostas `(workspace_id, id)`, `source_chunks` com índice GIN FTS `portuguese`, `chunk_embeddings` com `vector(768)` `pgvector`, `processing_jobs`, `workspace_ai_settings`, `conversations`, `messages`, `usage_metrics`, `ai_response_cache`, `knowledge_nodes`, `knowledge_edges`); migration gerada em `db/migrations/0001_fresh_arachne.sql` (com `CREATE EXTENSION IF NOT EXISTS vector`).
+  - Storage privado & Segurança: `src/server/storage/private-blob.ts` (`VercelBlobPrivateStorage` com `access: 'private'`, `LocalFilesystemPrivateStorage` restrito a dev local, `MemoryPrivateBlobStorage` para testes), `src/server/security/workspace-guard.ts`.
+  - Módulo **Vertex Sources** (`src/modules/sources/`): validação de arquivos/magic bytes/quarentena (`domain/file-validation.ts`), limites configuráveis (`domain/limits.ts`), chunker determinístico pt-BR (`domain/chunker.ts`), extrator PDF `unpdf` com detecção `needs_ocr` e limite de 100 páginas (`infrastructure/pdf-extractor.ts`), pipeline de jobs persistentes com lease/retomada/retry idempotente/exclusão completa (`application/sources-service.ts`), UI biblioteca (`ui/sources-view.tsx`) e Source Reader com `pdfjs-dist` v6 lazy-loaded + âncoras (`ui/pdf-canvas-viewer.tsx`, `ui/source-reader-view.tsx`).
+  - Módulo **Vertex Intelligence** (`src/modules/intelligence/` + `src/server/ai/provider.ts`): adaptador desacoplado Gemini via AI SDK v7 (`createGoogleGenerativeAI` sem modelos hardcoded), busca híbrida FTS `portuguese` + `pgvector` + RRF (`application/retrieval.ts`, `domain/evidence.ts`), prompt anti-injection + validação server-side anti-citação-forjada, consentimento explícito/revogável, cota diária atômica (`20/dia`), cache privado escopado e streaming cancelável (`application/intelligence-service.ts`), UI completa (`ui/intelligence-view.tsx`).
+  - Rotas API & Páginas: `/api/workspaces/[workspaceId]/sources/**` (lista, texto colado, `upload-token`, `upload`, `confirm`, `process`, `content` com `HTTP Range` privado, `DELETE`), `/api/workspaces/[workspaceId]/search`, `/api/workspaces/[workspaceId]/ai-settings`, `/api/workspaces/[workspaceId]/intelligence/chat`; páginas `/w/[workspaceId]/sources`, `/w/[workspaceId]/sources/[sourceId]`, `/w/[workspaceId]/intelligence`, além de atualização de `/w/[workspaceId]` (Overview) e `/w/[workspaceId]/settings` (privacidade e consentimento IA reais).
+  - Testes: `tests/unit/sources-and-evidence.test.ts`, `tests/integration/knowledge-core.test.ts`, atualização de `tests/integration/migrations.test.ts` (com `pgvector`), `tests/integration/workspace-isolation.test.ts` e `tests/e2e/foundation.spec.ts`.
 - **Critérios atendidos e evidência:**
-  - Contraste WCAG 2.2 AA (≥ 4.5:1 texto e ≥ 3:1 controles) validado matematicamente em teste unitário e via `@axe-core/playwright` (0 violações em Desktop 1440px e Mobile 390px).
-  - Migrations SQL reais testadas em banco PostgreSQL vazio e re-execução idempotente via PGlite (`tests/integration/migrations.test.ts`).
-  - Isolamento multi-workspace anti-IDOR validado em PostgreSQL real: Usuário B bloqueado com `404` ao tentar listar/ler/editar/excluir workspace de Usuário A; `viewer` bloqueado com `403` em edição/exclusão; `editor` bloqueado com `403` em exclusão (`tests/integration/workspace-isolation.test.ts`).
-  - Zero dados fictícios em produção: sem `DATABASE_URL`/`BETTER_AUTH_SECRET`, `/entrar`, `/workspaces` e `/api/workspaces` exibem estado honesto de indisponibilidade (`503`).
+  - Fluxo completo PDF real → upload privado → quarentena/magic bytes → extração `unpdf` → chunking determinístico → FTS `portuguese` → `knowledge_nodes` → reprocessamento idempotente → exclusão com limpeza de blob/chunks/cache testado em PostgreSQL + `pgvector` reais.
+  - Detecção explícita de PDF escaneado (`needs_ocr`) e bloqueio/remoção imediata de executável `MZ` disfarçado em quarentena verificados.
+  - Isolamento multi-workspace no retrieval, consentimento obrigatório (`403`), busca híbrida `pgvector` (`modeUsed: "hybrid"`), citação verificada + remoção de citação forjada (`droppedInvalidCitations: 1`), cache privado, cota diária atômica (`429`) e recusa sem evidência (`insufficient_evidence`) verificados.
+  - Fallback sem IA: busca FTS local e leitura/organização operam 100% sem chave Gemini.
 - **Comandos executados + resultado real:**
-  - `pnpm db:generate` → **OK** (`db/migrations/0000_brainy_chat.sql` gerada com 7 tabelas, índices e FKs).
+  - `pnpm db:generate` → **OK** (`db/migrations/0001_fresh_arachne.sql` gerada, 19 tabelas).
   - `pnpm lint` → **OK** (0 erros, 0 warnings).
-  - `pnpm typecheck` → **OK** (`tsc --noEmit` com `strict: true` — 0 erros).
-  - `pnpm test` → **OK** (4 arquivos, 12/12 testes passando: 8 unit + 4 integration em PostgreSQL real PGlite).
-  - `pnpm build` → **OK** (Next.js 16.5.0 Turbopack — 16 rotas compiladas em 648ms).
-  - `pnpm test:e2e` → **OK** (8/8 testes Playwright passando em Desktop Chromium 1440×900 e Mobile Chromium 390×844, incluindo `@axe-core/playwright` com 0 violações e sem overflow horizontal).
+  - `pnpm typecheck` → **OK** (`tsc --noEmit` — 0 erros).
+  - `pnpm test` → **OK** (**6/6 arquivos, 21/21 testes passando** — 14 unit + 7 integration em PostgreSQL + `pgvector` reais via PGlite).
+  - `pnpm build` → **OK** (Next.js 16.5.0 Turbopack — **27 rotas compiladas, 0 warnings**).
+  - `pnpm test:e2e` → **OK** (**8/8 testes Playwright passando** em Desktop 1440×900 e Mobile 390×844, incluindo `@axe-core/playwright` 0 violações e bloqueio de rotas scoped sem sessão).
 - **Limitações/pendências e decisões (ADRs):**
-  - ADR-0001 atualizado para `Aceito` com versões travadas e uso de `@electric-sql/pglite` em `devDependencies` para testes descartáveis de Postgres.
-  - **Fluxo interativo de login + criação de workspace no browser local:** pronto no código e validado na camada de banco/casos de uso, porém requer que o proprietário crie `.env.local` com `DATABASE_URL` (Neon Free ou Postgres local) e `BETTER_AUTH_SECRET` e rode `pnpm db:migrate` para testar o login interativo ao vivo.
-  - Asset vetorial oficial da **Logo 02** segue pendente (wordmark tipográfico provisório `VERTEX` em uso).
-  - Teste em Safari real (macOS/iOS) e Firefox ainda pendente para etapas visuais posteriores (E2E atual validado em Chromium Desktop e Mobile).
+  - ADRs `0002` e `0003` atualizados para `Aceito`.
+  - **Teste real opt-in contra Google Gemini API e Vercel Blob:** pendente de configuração local de `.env.local` pelo proprietário (`DATABASE_URL`, `BETTER_AUTH_SECRET`, e opcionalmente `BLOB_READ_WRITE_TOKEN`, `GOOGLE_GENERATIVE_AI_API_KEY`, `AI_GENERATION_MODEL`, `AI_EMBEDDING_MODEL`).
+  - Sem antivírus server-side no tier gratuito — limitação exibida explicitamente na UI de upload.
+  - Logo 02 (asset vetorial oficial) segue pendente (wordmark provisório em uso).
 
 ---
 
-## Registro da Fase 0 — Blueprint & Validation (histórico resumido)
+## Histórico anterior resumido
 
-- **Data:** 05/12/2026 | Concluída.
-- **Entregas:** Auditoria de ambiente/toolchain/hardware (Apple M1 8 GB, macOS 27.2.1, Node 26.13.0), verificação de versões/licenças/quotas oficiais vs. limites de produto, criação dos ADRs `0001`–`0005` e revisão do `docs/ROADMAP.md`.
-
----
-
-## Requisitos de configuração para uso local e próximas fases (nunca colar segredos no chat)
-
-Copie `.env.example` para `.env.local` (ignorado pelo Git) e preencha localmente:
-
-| Fase | Variável | Finalidade | Obrigatório? |
-|---|---|---|---|
-| Fase 1 (uso local) | `DATABASE_URL` | PostgreSQL real (Neon Free ou Postgres local) | Sim para rodar login/CRUD no browser |
-| Fase 1 (uso local) | `BETTER_AUTH_SECRET` | Segredo ≥ 32 bytes aleatórios para sessões/cookies | Sim para rodar login no browser |
-| Fase 1 (uso local) | `BETTER_AUTH_URL` | `http://localhost:3000` | Sim para rodar login no browser |
-| Fase 2 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob Private Store (dev terá fallback local temporário) | Opcional em dev; Sim em prod |
-| Fase 2 | `JOB_RUNNER_SECRET` | Proteção de endpoints internos de jobs | Sim (Fase 2) |
-| Fase 2 | `GOOGLE_GENERATIVE_AI_API_KEY`, `AI_GENERATION_MODEL`, `AI_EMBEDDING_MODEL` | Vertex Intelligence (sem elas, FTS/leitura/edição continuam ativos) | Opcional (ativa IA) |
-| Fase 5 | SVG oficial validado da Logo 02 | Substituir wordmark tipográfico provisório | Desejável antes da Release |
+- **Fase 0 — Blueprint & Validation (05/12/2026):** Concluída. Auditoria de ambiente/versões/licenças/quotas, ADRs `0001`–`0005` e revisão do `ROADMAP.md`.
+- **Fase 1 — Foundation (05/12/2026):** Concluída e enviada ao GitHub (`b5453c3`). Scaffold Next.js 16 + React 19 + TS strict + Tailwind v4, Design System Editorial Precision, Better Auth, CRUD de Workspaces com isolamento anti-IDOR, App Shell responsivo, CI e gates verdes.
 
 ---
 
 ## Próxima ação autorizada
-**Fase 1 encerrada.** Aguardando revisão do proprietário, eventual autorização para criar o commit de checkpoint da Fase 1 no Git, e autorização explícita para iniciar a **Fase 2 — Knowledge Core** (Sources + Storage privado + Jobs retomáveis + Leitor PDF/TXT/MD + FTS/RAG com citações verificáveis e consentimento IA).
+**Fase 2 encerrada.** Aguardando revisão do proprietário, autorização para commit/push em português simples (ex.: `Fase 2: adiciona fontes privadas, leitor PDF e pesquisa com citacoes`) e autorização explícita para iniciar a **Fase 3 — Spatial Intelligence (Vertex Graph 3D nativo Nível 3)**.
 
 ---
 

@@ -3,8 +3,9 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
-import { Check, Trash2 } from "lucide-react";
+import { Check, ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
 import type { WorkspaceDTO } from "@/modules/workspaces/domain/types";
+import type { WorkspaceAiSettingsDTO } from "@/modules/intelligence/application/intelligence-service";
 import { Button } from "@/design-system/primitives/button";
 import { Input, Textarea } from "@/design-system/primitives/input";
 import { Dialog, DialogContent } from "@/design-system/primitives/dialog";
@@ -17,14 +18,20 @@ interface WorkspaceSettingsViewProps {
     blobConfigured: boolean;
     aiConfigured: boolean;
   };
+  initialAiSettings: WorkspaceAiSettingsDTO;
 }
 
-export function WorkspaceSettingsView({ workspace, capabilities }: WorkspaceSettingsViewProps) {
+export function WorkspaceSettingsView({
+  workspace,
+  capabilities,
+  initialAiSettings,
+}: WorkspaceSettingsViewProps) {
   const router = useRouter();
   const [name, setName] = React.useState(workspace.name);
   const [description, setDescription] = React.useState(workspace.description ?? "");
   const [savedNotice, setSavedNotice] = React.useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
+  const [aiSettings, setAiSettings] = React.useState<WorkspaceAiSettingsDTO>(initialAiSettings);
 
   const canEdit = workspace.role === "owner" || workspace.role === "editor";
   const canDelete = workspace.role === "owner";
@@ -52,6 +59,28 @@ export function WorkspaceSettingsView({ workspace, capabilities }: WorkspaceSett
     },
   });
 
+  const aiSettingsMutation = useMutation({
+    mutationFn: async (payload: { consentGranted: boolean; embeddingsEnabled: boolean }) => {
+      const res = await fetch(`/api/workspaces/${workspace.id}/ai-settings`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = (await res.json()) as {
+        data?: WorkspaceAiSettingsDTO;
+        error?: { message: string };
+      };
+      if (!res.ok || !json.data) {
+        throw new Error(json.error?.message ?? "Falha ao atualizar privacidade de IA.");
+      }
+      return json.data;
+    },
+    onSuccess: (updated) => {
+      setAiSettings(updated);
+      router.refresh();
+    },
+  });
+
   const deleteMutation = useMutation({
     mutationFn: async () => {
       const res = await fetch(`/api/workspaces/${workspace.id}`, { method: "DELETE" });
@@ -71,7 +100,7 @@ export function WorkspaceSettingsView({ workspace, capabilities }: WorkspaceSett
       <div className="space-y-1 border-b border-border-subtle pb-4">
         <h1 className="text-2xl font-semibold tracking-tight text-fg">Configurações</h1>
         <p className="text-sm text-fg-secondary">
-          Gerencie identidade, aparência e privacidade do workspace atual.
+          Gerencie identidade, aparência, privacidade de IA e consumo do workspace atual.
         </p>
       </div>
 
@@ -150,21 +179,90 @@ export function WorkspaceSettingsView({ workspace, capabilities }: WorkspaceSett
         <ThemeToggle />
       </section>
 
-      {/* Privacidade e integrações */}
-      <section className="space-y-3 rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-6">
-        <h2 className="text-base font-semibold text-fg">Privacidade e recursos do ambiente</h2>
-        <p className="text-sm text-fg-secondary">
-          Todo conteúdo do workspace é privado por padrão. Recursos de IA externa só serão ativados
-          na Fase 2 mediante consentimento explícito e revogável.
-        </p>
-        <div className="flex flex-wrap gap-2 pt-1">
-          <Badge tone={capabilities.blobConfigured ? "success" : "neutral"}>
-            Storage privado: {capabilities.blobConfigured ? "configurado" : "pendente (Fase 2)"}
-          </Badge>
-          <Badge tone={capabilities.aiConfigured ? "success" : "neutral"}>
-            IA externa: {capabilities.aiConfigured ? "chave presente (consentimento Fase 2)" : "desativada"}
+      {/* Privacidade e Consentimento IA */}
+      <section className="space-y-4 rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-fg">Privacidade, IA externa e consumo</h2>
+          <Badge tone={aiSettings.consentGranted ? "success" : "warning"}>
+            {aiSettings.consentGranted ? "Consentimento concedido" : "IA externa desativada"}
           </Badge>
         </div>
+
+        <p className="text-sm text-fg-secondary">
+          Na modalidade gratuita do Google Gemini API, trechos enviados podem ser revisados por
+          humanos e utilizados para melhorar modelos. Revogar interrompe imediatamente novos envios
+          e limpa o cache de respostas do workspace (não apaga retroativamente dados já processados
+          pelo provedor externo).
+        </p>
+
+        <div className="flex flex-wrap gap-2">
+          <Badge tone={capabilities.blobConfigured ? "success" : "neutral"}>
+            Storage privado: {capabilities.blobConfigured ? "Vercel Blob ativo" : "fallback local (dev)"}
+          </Badge>
+          <Badge tone={capabilities.aiConfigured ? "success" : "neutral"}>
+            Chave Gemini: {capabilities.aiConfigured ? "configurada" : "ausente"}
+          </Badge>
+          <Badge>
+            Cota IA hoje: {aiSettings.dailyQuestionsUsed}/{aiSettings.dailyQuestionsLimit}
+          </Badge>
+        </div>
+
+        {aiSettingsMutation.isError ? (
+          <ErrorBanner title="Erro ao atualizar privacidade" message={aiSettingsMutation.error.message} />
+        ) : null}
+
+        {canEdit ? (
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {aiSettings.consentGranted ? (
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={aiSettingsMutation.isPending}
+                  onClick={() =>
+                    aiSettingsMutation.mutate({
+                      consentGranted: true,
+                      embeddingsEnabled: !aiSettings.embeddingsEnabled,
+                    })
+                  }
+                >
+                  {aiSettings.embeddingsEnabled
+                    ? "Desativar embeddings vetoriais"
+                    : "Ativar embeddings vetoriais"}
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  disabled={aiSettingsMutation.isPending}
+                  onClick={() =>
+                    aiSettingsMutation.mutate({
+                      consentGranted: false,
+                      embeddingsEnabled: false,
+                    })
+                  }
+                >
+                  <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+                  Revogar consentimento IA
+                </Button>
+              </>
+            ) : (
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={aiSettingsMutation.isPending}
+                onClick={() =>
+                  aiSettingsMutation.mutate({
+                    consentGranted: true,
+                    embeddingsEnabled: false,
+                  })
+                }
+              >
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                Autorizar IA externa (Gemini Free)
+              </Button>
+            )}
+          </div>
+        ) : null}
       </section>
 
       {/* Zona de perigo */}

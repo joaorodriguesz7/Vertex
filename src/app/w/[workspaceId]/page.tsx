@@ -16,6 +16,7 @@ import { getDb } from "@/server/db/client";
 import { createRequestId } from "@/server/security/errors";
 import { DrizzleWorkspaceRepository } from "@/modules/workspaces/infrastructure/drizzle-workspace-repository";
 import { getWorkspaceUseCase } from "@/modules/workspaces/application/use-cases";
+import { listWorkspaceSources } from "@/modules/sources/application/sources-service";
 import { Badge } from "@/design-system/primitives/states";
 import { Button } from "@/design-system/primitives/button";
 
@@ -30,7 +31,8 @@ export default async function WorkspaceOverviewPage({
   }
 
   const { workspaceId } = await params;
-  const repo = new DrizzleWorkspaceRepository(getDb());
+  const db = getDb();
+  const repo = new DrizzleWorkspaceRepository(db);
 
   let workspace;
   try {
@@ -43,25 +45,31 @@ export default async function WorkspaceOverviewPage({
     notFound();
   }
 
+  const recentSources = await listWorkspaceSources(db, { workspaceId: workspace.id });
+  const readyCount = recentSources.filter((s) => s.status === "ready").length;
+
   const modules = [
     {
       href: `/w/${workspace.id}/sources`,
       name: "Fontes",
-      phase: "Fase 2",
-      description: "Importação privada de PDF, TXT e Markdown, leitor ancorado e extração.",
+      phase: "Ativo",
+      active: true,
+      description: `${recentSources.length} fonte(s) no workspace (${readyCount} prontas para consulta).`,
       icon: BookOpen,
     },
     {
       href: `/w/${workspace.id}/intelligence`,
       name: "Intelligence",
-      phase: "Fase 2",
-      description: "Pesquisa híbrida com streaming, citações verificáveis e consentimento IA.",
+      phase: "Ativo",
+      active: true,
+      description: "Busca FTS/híbrida e pesquisa com citações verificáveis e consentimento IA.",
       icon: Sparkles,
     },
     {
       href: `/w/${workspace.id}/graph`,
       name: "Graph 3D",
       phase: "Fase 3",
+      active: false,
       description: "Universo de conhecimento nativamente 3D em WebGL2 com voo cinematográfico.",
       icon: Orbit,
     },
@@ -69,6 +77,7 @@ export default async function WorkspaceOverviewPage({
       href: `/w/${workspace.id}/notes`,
       name: "Notas",
       phase: "Fase 4",
+      active: false,
       description: "Editor em blocos com links internos, citações, autosave e versões.",
       icon: StickyNote,
     },
@@ -76,6 +85,7 @@ export default async function WorkspaceOverviewPage({
       href: `/w/${workspace.id}/documents`,
       name: "Documentos",
       phase: "Fase 4",
+      active: false,
       description: "Produção editorial contínua com referências e exportação PDF real.",
       icon: FileText,
     },
@@ -83,6 +93,7 @@ export default async function WorkspaceOverviewPage({
       href: `/w/${workspace.id}/canvas`,
       name: "Canvas",
       phase: "Fase 4",
+      active: false,
       description: "Espaço infinito com cards de recursos reais, conectores e agrupamentos.",
       icon: LayoutGrid,
     },
@@ -101,12 +112,20 @@ export default async function WorkspaceOverviewPage({
             {workspace.description ?? "Workspace ativo pronto para receber suas fontes e produção."}
           </p>
         </div>
-        <Button variant="secondary" size="sm" asChild>
-          <Link href={`/w/${workspace.id}/settings`}>
-            <Settings className="h-4 w-4" aria-hidden="true" />
-            Configurações
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="primary" size="sm" asChild>
+            <Link href={`/w/${workspace.id}/sources`}>
+              <BookOpen className="h-4 w-4" aria-hidden="true" />
+              Gerenciar fontes
+            </Link>
+          </Button>
+          <Button variant="secondary" size="sm" asChild>
+            <Link href={`/w/${workspace.id}/settings`}>
+              <Settings className="h-4 w-4" aria-hidden="true" />
+              Configurações
+            </Link>
+          </Button>
+        </div>
       </section>
 
       <section aria-labelledby="modules-heading" className="space-y-4">
@@ -115,7 +134,7 @@ export default async function WorkspaceOverviewPage({
             Módulos do workspace
           </h2>
           <span className="font-mono text-[11px] text-fg-muted">
-            Fundação ativa · entregas incrementais por fase
+            Fase 2 — Knowledge Core ativo
           </span>
         </div>
 
@@ -134,12 +153,12 @@ export default async function WorkspaceOverviewPage({
                       <Icon className="h-4 w-4 text-action" aria-hidden="true" />
                       <span className="text-sm font-semibold text-fg">{mod.name}</span>
                     </div>
-                    <Badge>{mod.phase}</Badge>
+                    <Badge tone={mod.active ? "success" : "neutral"}>{mod.phase}</Badge>
                   </div>
                   <p className="text-xs leading-relaxed text-fg-secondary">{mod.description}</p>
                 </div>
                 <span className="inline-flex items-center gap-1 text-xs font-medium text-action group-hover:underline">
-                  Ver contrato do módulo
+                  {mod.active ? "Abrir módulo" : "Ver contrato do módulo"}
                   <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </span>
               </Link>
@@ -147,6 +166,24 @@ export default async function WorkspaceOverviewPage({
           })}
         </div>
       </section>
+
+      {recentSources.length > 0 ? (
+        <section className="space-y-3">
+          <h2 className="text-sm font-semibold text-fg">Fontes recentes</h2>
+          <div className="divide-y divide-border-subtle rounded-[var(--radius-panel)] border border-border-subtle bg-surface">
+            {recentSources.slice(0, 5).map((src) => (
+              <Link
+                key={src.id}
+                href={`/w/${workspace.id}/sources/${src.id}`}
+                className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-surface-muted/60"
+              >
+                <span className="truncate font-medium text-fg">{src.title}</span>
+                <Badge tone={src.status === "ready" ? "success" : "neutral"}>{src.status}</Badge>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

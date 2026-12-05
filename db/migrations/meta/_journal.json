@@ -8,6 +8,13 @@
       "when": 1796491527550,
       "tag": "0000_brainy_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796493188619,
+      "tag": "0001_fresh_arachne",
+      "breakpoints": true
     }
   ]
 }

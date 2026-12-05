@@ -1,6 +1,7 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite/vector";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { sql } from "drizzle-orm";
@@ -8,9 +9,9 @@ import * as schema from "@/server/db/schema";
 
 const MIGRATIONS_DIR = path.resolve(process.cwd(), "db/migrations");
 
-describe("PostgreSQL Migrations — Empty DB & Idempotent Upgrade", () => {
-  it("aplica migrations SQL em banco PostgreSQL vazio e aceita re-execução idempotente", async () => {
-    const client = new PGlite();
+describe("PostgreSQL Migrations — Empty DB, pgvector & Idempotent Upgrade", () => {
+  it("aplica todas as migrations (0000 + 0001 com pgvector) em banco vazio e aceita re-execução idempotente", async () => {
+    const client = new PGlite({ extensions: { vector } });
     try {
       const db = drizzle({ client, schema });
 
@@ -32,10 +33,22 @@ describe("PostgreSQL Migrations — Empty DB & Idempotent Upgrade", () => {
       expect(tables).toEqual(
         expect.arrayContaining([
           "account",
+          "ai_response_cache",
           "audit_logs",
+          "chunk_embeddings",
+          "conversations",
+          "knowledge_edges",
+          "knowledge_nodes",
+          "messages",
+          "processing_jobs",
           "session",
+          "source_chunks",
+          "source_versions",
+          "sources",
+          "usage_metrics",
           "user",
           "verification",
+          "workspace_ai_settings",
           "workspace_members",
           "workspaces",
         ]),

@@ -1,6 +1,7 @@
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite/vector";
 import { drizzle, type PgliteDatabase } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import * as schema from "@/server/db/schema";
@@ -27,7 +28,7 @@ describe("Workspaces CRUD & Multi-Workspace Isolation (Anti-IDOR)", () => {
   let repo: DrizzleWorkspaceRepository;
 
   beforeEach(async () => {
-    client = new PGlite();
+    client = new PGlite({ extensions: { vector } });
     db = drizzle({ client, schema });
     await migrate(db, { migrationsFolder: MIGRATIONS_DIR });
     repo = new DrizzleWorkspaceRepository(db);

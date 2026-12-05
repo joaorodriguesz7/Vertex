@@ -5,6 +5,7 @@ import { getDb } from "@/server/db/client";
 import { createRequestId } from "@/server/security/errors";
 import { DrizzleWorkspaceRepository } from "@/modules/workspaces/infrastructure/drizzle-workspace-repository";
 import { getWorkspaceUseCase } from "@/modules/workspaces/application/use-cases";
+import { getWorkspaceAiSettingsDTO } from "@/modules/intelligence/application/intelligence-service";
 import { WorkspaceSettingsView } from "@/modules/workspaces/ui/workspace-settings-view";
 
 export default async function WorkspaceSettingsPage({
@@ -18,7 +19,8 @@ export default async function WorkspaceSettingsPage({
   }
 
   const { workspaceId } = await params;
-  const repo = new DrizzleWorkspaceRepository(getDb());
+  const db = getDb();
+  const repo = new DrizzleWorkspaceRepository(db);
 
   let workspace;
   try {
@@ -31,6 +33,11 @@ export default async function WorkspaceSettingsPage({
     notFound();
   }
 
+  const aiSettings = await getWorkspaceAiSettingsDTO(db, {
+    workspaceId: workspace.id,
+    userId: user.id,
+  });
+
   return (
     <WorkspaceSettingsView
       workspace={workspace}
@@ -38,6 +45,7 @@ export default async function WorkspaceSettingsPage({
         blobConfigured: Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim()),
         aiConfigured: Boolean(process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim()),
       }}
+      initialAiSettings={aiSettings}
     />
   );
 }
