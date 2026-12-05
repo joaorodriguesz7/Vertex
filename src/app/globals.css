@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #F5F5F7;
+  --surface: #FFFFFF;
+  --surface-muted: #EDEFF3;
+  --fg: #111318;
+  --fg-secondary: #3D4E68;
+  --fg-muted: #526B8D;
+  --border-subtle: #D9DEE7;
+  --border-control: #76859A;
+  --action: #0066CC;
+  --action-fg: #FFFFFF;
+  --focus: #0066CC;
+  --success: #176B46;
+  --warning: #8A4B00;
+  --danger: #B42318;
+  --graph-bg: #0F172A;
+
+  --steel-100: #A8B9D3;
+  --steel-200: #8EA6C7;
+  --steel-300: #6F89AF;
+  --steel-400: #526B8D;
+  --steel-500: #3D4E68;
+  --steel-600: #26364D;
+  --steel-700: #14233A;
+
+  --aurora-gradient: linear-gradient(125deg, #F3E4EC 0%, #C7C3F7 52%, #8EB7FF 100%);
+  --steel-depth: linear-gradient(180deg, #F1F5F9 0%, #94A3B8 55%, #0F172A 100%);
+
+  --radius-control: 6px;
+  --radius-panel: 10px;
+  --radius-dialog: 14px;
+  --shadow-subtle: 0 1px 2px rgba(17, 19, 24, 0.05), 0 4px 12px rgba(17, 19, 24, 0.04);
+  --shadow-panel: 0 8px 28px rgba(17, 19, 24, 0.08);
+}
+
+[data-theme="dark"] {
+  --bg: #111318;
+  --surface: #19212E;
+  --surface-muted: #202B3B;
+  --fg: #F5F5F7;
+  --fg-secondary: #C8D0DB;
+  --fg-muted: #A8B9D3;
+  --border-subtle: #3D4E68;
+  --border-control: #76859A;
+  --action: #8EB7FF;
+  --action-fg: #111318;
+  --focus: #8EB7FF;
+  --success: #80D6AA;
+  --warning: #F1C27A;
+  --danger: #FFB4AB;
+  --graph-bg: #0F172A;
+
+  --shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(0, 0, 0, 0.24);
+  --shadow-panel: 0 10px 32px rgba(0, 0, 0, 0.42);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-fg: var(--fg);
+  --color-fg-secondary: var(--fg-secondary);
+  --color-fg-muted: var(--fg-muted);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-control: var(--border-control);
+  --color-action: var(--action);
+  --color-action-fg: var(--action-fg);
+  --color-focus: var(--focus);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-graph-bg: var(--graph-bg);
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --radius-control: var(--radius-control);
+  --radius-panel: var(--radius-panel);
+  --radius-dialog: var(--radius-dialog);
+}
+
+* {
+  box-sizing: border-box;
+  border-color: var(--border-subtle);
+}
+
+html,
+body {
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: clip;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

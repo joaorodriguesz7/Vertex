@@ -1,0 +1,208 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
+import { Check, Trash2 } from "lucide-react";
+import type { WorkspaceDTO } from "@/modules/workspaces/domain/types";
+import { Button } from "@/design-system/primitives/button";
+import { Input, Textarea } from "@/design-system/primitives/input";
+import { Dialog, DialogContent } from "@/design-system/primitives/dialog";
+import { Badge, ErrorBanner } from "@/design-system/primitives/states";
+import { ThemeToggle } from "@/design-system/patterns/theme-toggle";
+
+interface WorkspaceSettingsViewProps {
+  workspace: WorkspaceDTO;
+  capabilities: {
+    blobConfigured: boolean;
+    aiConfigured: boolean;
+  };
+}
+
+export function WorkspaceSettingsView({ workspace, capabilities }: WorkspaceSettingsViewProps) {
+  const router = useRouter();
+  const [name, setName] = React.useState(workspace.name);
+  const [description, setDescription] = React.useState(workspace.description ?? "");
+  const [savedNotice, setSavedNotice] = React.useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
+
+  const canEdit = workspace.role === "owner" || workspace.role === "editor";
+  const canDelete = workspace.role === "owner";
+
+  const updateMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`/api/workspaces/${workspace.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          name: name.trim(),
+          description: description.trim() ? description.trim() : null,
+        }),
+      });
+      const json = (await res.json()) as { data?: WorkspaceDTO; error?: { message: string } };
+      if (!res.ok) {
+        throw new Error(json.error?.message ?? "Não foi possível salvar as alterações.");
+      }
+      return json.data;
+    },
+    onSuccess: () => {
+      setSavedNotice(true);
+      router.refresh();
+      window.setTimeout(() => setSavedNotice(false), 3000);
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`/api/workspaces/${workspace.id}`, { method: "DELETE" });
+      const json = (await res.json()) as { error?: { message: string } };
+      if (!res.ok) {
+        throw new Error(json.error?.message ?? "Não foi possível excluir o workspace.");
+      }
+    },
+    onSuccess: () => {
+      router.push("/workspaces");
+      router.refresh();
+    },
+  });
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-8">
+      <div className="space-y-1 border-b border-border-subtle pb-4">
+        <h1 className="text-2xl font-semibold tracking-tight text-fg">Configurações</h1>
+        <p className="text-sm text-fg-secondary">
+          Gerencie identidade, aparência e privacidade do workspace atual.
+        </p>
+      </div>
+
+      {/* Dados do workspace */}
+      <section className="space-y-4 rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-6">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold text-fg">Dados do workspace</h2>
+          <Badge>{workspace.role}</Badge>
+        </div>
+
+        {updateMutation.isError ? (
+          <ErrorBanner title="Erro ao salvar" message={updateMutation.error.message} />
+        ) : null}
+
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            updateMutation.mutate();
+          }}
+        >
+          <div className="space-y-1.5">
+            <label htmlFor="settings-ws-name" className="block text-sm font-medium text-fg">
+              Nome do workspace
+            </label>
+            <Input
+              id="settings-ws-name"
+              required
+              minLength={2}
+              maxLength={80}
+              disabled={!canEdit || updateMutation.isPending}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="settings-ws-desc" className="block text-sm font-medium text-fg">
+              Descrição
+            </label>
+            <Textarea
+              id="settings-ws-desc"
+              maxLength={280}
+              disabled={!canEdit || updateMutation.isPending}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </div>
+
+          <div className="flex items-center gap-3">
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={!canEdit || updateMutation.isPending}
+            >
+              {updateMutation.isPending ? "Salvando..." : "Salvar alterações"}
+            </Button>
+            {savedNotice ? (
+              <span role="status" className="inline-flex items-center gap-1 text-xs text-success">
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                Alterações salvas
+              </span>
+            ) : null}
+          </div>
+        </form>
+      </section>
+
+      {/* Aparência */}
+      <section className="flex items-center justify-between gap-4 rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-6">
+        <div className="space-y-1">
+          <h2 className="text-base font-semibold text-fg">Tema da interface</h2>
+          <p className="text-sm text-fg-secondary">
+            Alterna entre modo claro e escuro preservando o Graph em Midnight.
+          </p>
+        </div>
+        <ThemeToggle />
+      </section>
+
+      {/* Privacidade e integrações */}
+      <section className="space-y-3 rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-6">
+        <h2 className="text-base font-semibold text-fg">Privacidade e recursos do ambiente</h2>
+        <p className="text-sm text-fg-secondary">
+          Todo conteúdo do workspace é privado por padrão. Recursos de IA externa só serão ativados
+          na Fase 2 mediante consentimento explícito e revogável.
+        </p>
+        <div className="flex flex-wrap gap-2 pt-1">
+          <Badge tone={capabilities.blobConfigured ? "success" : "neutral"}>
+            Storage privado: {capabilities.blobConfigured ? "configurado" : "pendente (Fase 2)"}
+          </Badge>
+          <Badge tone={capabilities.aiConfigured ? "success" : "neutral"}>
+            IA externa: {capabilities.aiConfigured ? "chave presente (consentimento Fase 2)" : "desativada"}
+          </Badge>
+        </div>
+      </section>
+
+      {/* Zona de perigo */}
+      {canDelete ? (
+        <section className="space-y-3 rounded-[var(--radius-panel)] border border-danger/35 bg-surface p-6">
+          <h2 className="text-base font-semibold text-fg">Excluir workspace</h2>
+          <p className="text-sm text-fg-secondary">
+            Remove o workspace da sua lista ativa. Esta ação exige confirmação explícita.
+          </p>
+          <Button variant="danger" size="sm" onClick={() => setDeleteDialogOpen(true)}>
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            Excluir workspace
+          </Button>
+        </section>
+      ) : null}
+
+      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <DialogContent
+          title="Confirmar exclusão do workspace"
+          description={`Você está prestes a excluir "${workspace.name}". Deseja continuar?`}
+        >
+          {deleteMutation.isError ? (
+            <p className="mb-3 text-xs text-danger">{deleteMutation.error.message}</p>
+          ) : null}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="secondary" onClick={() => setDeleteDialogOpen(false)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="danger"
+              disabled={deleteMutation.isPending}
+              onClick={() => deleteMutation.mutate()}
+            >
+              {deleteMutation.isPending ? "Excluindo..." : "Confirmar exclusão"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

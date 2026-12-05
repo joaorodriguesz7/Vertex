@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Next.js
+.next/
+out/
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+
+# Testing & Reports
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Local storage & DB dumps
+.local-blobs/
+*.dump
+*.sql.bak
+
+# OS & IDE
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts
