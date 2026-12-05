@@ -496,6 +496,29 @@ export const aiResponseCache = pgTable(
 // ---------------------------------------------------------------------------
 // Knowledge Graph Foundation (populated by real workspace resources)
 // ---------------------------------------------------------------------------
+export const concepts = pgTable(
+  "concepts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    normalizedLabel: text("normalized_label").notNull(),
+    description: text("description"),
+    clusterKey: text("cluster_key"),
+    provenance: text("provenance").notNull().default("manual"),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("concepts_workspace_id_id_uniq").on(table.workspaceId, table.id),
+    uniqueIndex("concepts_workspace_normalized_uidx").on(table.workspaceId, table.normalizedLabel),
+    index("concepts_workspace_updated_idx").on(table.workspaceId, table.updatedAt),
+  ],
+);
+
 export const knowledgeNodes = pgTable(
   "knowledge_nodes",
   {
@@ -537,6 +560,12 @@ export const knowledgeEdges = pgTable(
   },
   (table) => [
     index("knowledge_edges_workspace_idx").on(table.workspaceId),
+    uniqueIndex("knowledge_edges_workspace_pair_kind_uidx").on(
+      table.workspaceId,
+      table.fromNodeId,
+      table.toNodeId,
+      table.relationKind,
+    ),
     foreignKey({
       columns: [table.workspaceId, table.fromNodeId],
       foreignColumns: [knowledgeNodes.workspaceId, knowledgeNodes.id],
@@ -555,5 +584,7 @@ export type SourceType = (typeof sourceTypeEnum.enumValues)[number];
 export type SourceStatus = (typeof sourceStatusEnum.enumValues)[number];
 export type JobStage = (typeof jobStageEnum.enumValues)[number];
 export type JobStatus = (typeof jobStatusEnum.enumValues)[number];
+export type KnowledgeNodeKind = (typeof knowledgeNodeKindEnum.enumValues)[number];
+export type KnowledgeEdgeStatus = (typeof knowledgeEdgeStatusEnum.enumValues)[number];
 export type WorkspaceRow = typeof workspaces.$inferSelect;
 export type WorkspaceMemberRow = typeof workspaceMembers.$inferSelect;

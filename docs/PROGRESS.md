@@ -1,47 +1,60 @@
 # VERTEX — Progress Log
-Atualizado em 05/12/2026 — **Fase 2 (Knowledge Core) concluída**; aguardando autorização para commit/push e Fase 3.
+Atualizado em 05/12/2026 — **Fase 3 (Spatial Intelligence — Vertex Graph 3D nativo Nível 3) concluída**; aguardando revisão e autorização para commit/push e Fase 4.
 
 | Entrega | Status |
 |---|---|
 | Marca, slogan e direção visual | aprovados; wordmark provisório `VERTEX` em uso (SVG final Logo 02 pendente) |
 | Escopo v1.1 (seis módulos) | aprovado e preservado integralmente |
-| Arquitetura e Design System | especificados; ADRs 0001, 0002 e 0003 aceitos; ADRs 0004–0005 prontos |
-| Creative Engineering Blueprint (Graph 3D Nível 3) | especificado + ADR-0004 validado; implementação na Fase 3 |
+| Arquitetura e Design System | especificados; ADRs 0001–0004 aceitos; ADR 0005 pronto |
+| Creative Engineering Blueprint (Graph 3D Nível 3) | **implementado e verificado em hardware real na Fase 3 (ADR-0004 aceito)** |
 | **Fase 0 — Blueprint & Validation** | **concluída em 05/12/2026** |
 | **Fase 1 — Foundation** | **concluída em 05/12/2026 (commit `b5453c3` enviado ao GitHub)** |
 | **Fase 2 — Knowledge Core** | **concluída em 05/12/2026 (todos os gates verdes)** |
-| Fases 3–6 | pendentes (aguardando autorização explícita) |
+| **Fase 3 — Spatial Intelligence** | **concluída em 05/12/2026 (todos os gates e benchmarks WebGL2 verdes)** |
+| Fases 4–6 | pendentes (aguardando autorização explícita) |
 
 ---
 
-## Registro da Fase 2 — Knowledge Core
+## Registro da Fase 3 — Spatial Intelligence (Vertex Graph 3D Nível 3)
 
-- **Data, fase, commit/base:** 05/12/2026 | Fase 2 — Knowledge Core | Base: `b5453c3` (`main`); alterações locais prontas aguardando autorização de commit em português simples.
-- **Dependências adicionadas (estritamente Fase 2):** `@vercel/blob@2.9.0`, `unpdf@2.2.3`, `pdfjs-dist@6.5.438`, `ai@7.1.0`, `@ai-sdk/google@4.0.132`.
+- **Data, fase, commit/base:** 05/12/2026 | Fase 3 — Spatial Intelligence | Base: `main` (alterações locais da Fase 3 prontas para revisão e autorização de commit).
+- **Dependências adicionadas (estritamente Fase 3, licenças verificadas):** `three@0.187.0` (MIT), `@types/three@0.187.0`, `@react-three/fiber@9.8.2` (MIT), `@react-three/drei@10.7.9` (MIT), `@react-three/postprocessing@3.2.2` (MIT), `postprocessing@6.39.6` (Zlib), `d3-force-3d@3.0.8` (MIT), `gsap@3.15.1` (Webflow Standard No-Charge License).
 - **Arquivos e contratos modificados/criados:**
-  - Banco & Migration: `src/server/db/schema.ts` expandido (19 tabelas com FKs compostas `(workspace_id, id)`, `source_chunks` com índice GIN FTS `portuguese`, `chunk_embeddings` com `vector(768)` `pgvector`, `processing_jobs`, `workspace_ai_settings`, `conversations`, `messages`, `usage_metrics`, `ai_response_cache`, `knowledge_nodes`, `knowledge_edges`); migration gerada em `db/migrations/0001_fresh_arachne.sql` (com `CREATE EXTENSION IF NOT EXISTS vector`).
-  - Storage privado & Segurança: `src/server/storage/private-blob.ts` (`VercelBlobPrivateStorage` com `access: 'private'`, `LocalFilesystemPrivateStorage` restrito a dev local, `MemoryPrivateBlobStorage` para testes), `src/server/security/workspace-guard.ts`.
-  - Módulo **Vertex Sources** (`src/modules/sources/`): validação de arquivos/magic bytes/quarentena (`domain/file-validation.ts`), limites configuráveis (`domain/limits.ts`), chunker determinístico pt-BR (`domain/chunker.ts`), extrator PDF `unpdf` com detecção `needs_ocr` e limite de 100 páginas (`infrastructure/pdf-extractor.ts`), pipeline de jobs persistentes com lease/retomada/retry idempotente/exclusão completa (`application/sources-service.ts`), UI biblioteca (`ui/sources-view.tsx`) e Source Reader com `pdfjs-dist` v6 lazy-loaded + âncoras (`ui/pdf-canvas-viewer.tsx`, `ui/source-reader-view.tsx`).
-  - Módulo **Vertex Intelligence** (`src/modules/intelligence/` + `src/server/ai/provider.ts`): adaptador desacoplado Gemini via AI SDK v7 (`createGoogleGenerativeAI` sem modelos hardcoded), busca híbrida FTS `portuguese` + `pgvector` + RRF (`application/retrieval.ts`, `domain/evidence.ts`), prompt anti-injection + validação server-side anti-citação-forjada, consentimento explícito/revogável, cota diária atômica (`20/dia`), cache privado escopado e streaming cancelável (`application/intelligence-service.ts`), UI completa (`ui/intelligence-view.tsx`).
-  - Rotas API & Páginas: `/api/workspaces/[workspaceId]/sources/**` (lista, texto colado, `upload-token`, `upload`, `confirm`, `process`, `content` com `HTTP Range` privado, `DELETE`), `/api/workspaces/[workspaceId]/search`, `/api/workspaces/[workspaceId]/ai-settings`, `/api/workspaces/[workspaceId]/intelligence/chat`; páginas `/w/[workspaceId]/sources`, `/w/[workspaceId]/sources/[sourceId]`, `/w/[workspaceId]/intelligence`, além de atualização de `/w/[workspaceId]` (Overview) e `/w/[workspaceId]/settings` (privacidade e consentimento IA reais).
-  - Testes: `tests/unit/sources-and-evidence.test.ts`, `tests/integration/knowledge-core.test.ts`, atualização de `tests/integration/migrations.test.ts` (com `pgvector`), `tests/integration/workspace-isolation.test.ts` e `tests/e2e/foundation.spec.ts`.
-- **Critérios atendidos e evidência:**
-  - Fluxo completo PDF real → upload privado → quarentena/magic bytes → extração `unpdf` → chunking determinístico → FTS `portuguese` → `knowledge_nodes` → reprocessamento idempotente → exclusão com limpeza de blob/chunks/cache testado em PostgreSQL + `pgvector` reais.
-  - Detecção explícita de PDF escaneado (`needs_ocr`) e bloqueio/remoção imediata de executável `MZ` disfarçado em quarentena verificados.
-  - Isolamento multi-workspace no retrieval, consentimento obrigatório (`403`), busca híbrida `pgvector` (`modeUsed: "hybrid"`), citação verificada + remoção de citação forjada (`droppedInvalidCitations: 1`), cache privado, cota diária atômica (`429`) e recusa sem evidência (`insufficient_evidence`) verificados.
-  - Fallback sem IA: busca FTS local e leitura/organização operam 100% sem chave Gemini.
+  - **Banco & Migration:** tabela `concepts` (unique composta `(workspace_id, id)` + unique `(workspace_id, normalized_label)`) e índice único em `knowledge_edges` em `src/server/db/schema.ts`; migration `db/migrations/0002_bitter_morlocks.sql` gerada (20 tabelas).
+  - **Domínio & APIs do Graph (`src/modules/graph/` + `src/app/api/workspaces/[workspaceId]/graph/**`):**
+    - Contratos `GraphSnapshot { workspaceId, revision, nodes, edges, clusters, evidenceById, stats }` (`domain/types.ts`).
+    - Algoritmos puros (`domain/algorithms.ts`): `findShortestPathBFS` (arestas confirmadas por padrão com ausência explícita de caminho), `getNodeNeighborhood`, e `extractLexicalConceptsFromChunks` (descoberta lexical determinística 100% local ancorada em `source_chunks` reais).
+    - Fixtures determinísticas 100/500/1000 (`domain/benchmark-fixtures.ts`) usadas exclusivamente em testes e harness local bloqueado por env (`VERTEX_ENABLE_BENCHMARK_HARNESS=1`, retorna HTTP `404` por padrão).
+    - Casos de uso com isolamento anti-IDOR (`application/graph-service.ts`) e rotas API `GET /graph`, `POST /graph/concepts`, `POST /graph/edges`, `PATCH|DELETE /graph/edges/[edgeId]`, `POST /graph/discover`.
+  - **Motor Espacial 3D (`src/engines/spatial-3d/` + `src/workers/graph-layout.worker.ts`):**
+    - Layout 3D determinístico (`d3-force-3d` + esfera de Fibonacci para clusters + warm-start incremental) executando em Web Worker dedicado (`graph-layout.worker.ts`) com transferência `Float32Array` zero-copy e cancelamento de jobs obsoletos.
+    - **Shaders GLSL autorais (`shaders/`):** Fresnel rim + refração aproximada de núcleo (`fresnel-node.glsl.ts`), domo/cone volumétrico procedural Steel-Aurora com orçamento por perfil (`volumetric-cone.glsl.ts`), arestas sólidas/tracejadas/manuais com pulso animado apenas em foco/caminho (`edge-flow.glsl.ts`) e partículas GPU com parallax sutil (`ambient-particles.glsl.ts`).
+    - **Cena, Câmera & Efeitos (`scene/`, `camera/`, `effects/`, `lod/`, `quality/`, `interaction/`, `telemetry/`):** 5 morfologias 3D instanciadas (`InstancedMesh` + Hero PBR `MeshPhysicalMaterial` no nó focado), `BufferGeometry` em lote para todas as arestas, GSAP como proprietário único de voo (780ms cancelável por drag/scroll/toque/Esc) com compensação de Inspector e persistência de pose (`sessionStorage`, limpa no logout) ao abrir Source Reader, zoom semântico com histerese (`universe ↔ mid ↔ focus`), labels DOM fora do pós-processamento com culling de colisão 2D, Selective HDR Bloom + focus DOF (Ultra/High) + ACES Filmic ToneMapping, governador adaptativo (`Balanced` inicial, warmup 2s, downgrade >22ms/3s, upgrade <14ms/10s, cooldown 10s), precedência absoluta de `prefers-reduced-motion`, pausa com aba oculta e `dispose()` completo.
+  - **UI & Integrações (`src/modules/graph/ui/`, `src/app/w/[workspaceId]/graph/page.tsx`, `app-shell.tsx`, `source-reader-view.tsx`, `workspace-settings-view.tsx`, `w/[workspaceId]/page.tsx`):** viewport full-bleed Midnight `#0F172A`, modos `Universo`, `Clusters`, `Foco` e `Caminho` (BFS), HUD editorial com busca/filtros/qualidade/telemetria/legenda, Inspector com evidências reais + aprovar/rejeitar sugestões + abrir no leitor preservando pose, botão "Voltar ao Graph 3D" no Source Reader, preferência de qualidade 3D em Configurações e **Lista acessível** completa em fallback WebGL2/context loss (jamais grafo 2D falso).
+- **Benchmark real em hardware (Apple M1 · 8 GB memória unificada · macOS 27.2.1 · Chromium ANGLE Metal Renderer · perfil inicial `Auto (Balanced)`):**
+
+| Cenário | Resolução / DPR | Perfil ativo | Nós / Arestas | Layout Worker | p50 frame | p95 frame | FPS médio |
+|---|---|---|---:|---:|---:|---:|---:|
+| Desktop 100 | 1440×900 / 1.0 | Balanced | 100 / 164 | 104.9 ms | **16.6 ms** | **17.6 ms** | **58.6 FPS** |
+| Desktop 500 | 1440×900 / 1.0 | Balanced | 500 / 855 | 343.5 ms | **16.6 ms** | **17.7 ms** | **59.9 FPS** |
+| Desktop 1.000 | 1440×900 / 1.0 | Balanced | 1.000 / 1.706 | 487.8 ms | **16.6 ms** | **17.5 ms** | **59.7 FPS** |
+| Mobile emulado 100 | 390×844 / 1.25 | Balanced | 100 / 164 | 97.3 ms | **16.6 ms** | **19.5 ms** | **59.0 FPS** |
+| Mobile emulado 500 | 390×844 / 1.25 | Balanced | 500 / 855 | 342.8 ms | **16.6 ms** | **18.6 ms** | **59.6 FPS** |
+
+  - **Estresse 10x mount/unmount:** `geometries: 9 → 9`, `textures: 17 → 17`, `0` erros de página (zero vazamento perceptível).
+  - **Software WebGL (SwiftShader CPU sem GPU):** 100 nós `p50 = 29.7 ms / p95 = 35.0 ms` com rebaixamento automático confirmado para `Performance`.
 - **Comandos executados + resultado real:**
-  - `pnpm db:generate` → **OK** (`db/migrations/0001_fresh_arachne.sql` gerada, 19 tabelas).
-  - `pnpm lint` → **OK** (0 erros, 0 warnings).
+  - `pnpm db:generate` → **OK** (`db/migrations/0002_bitter_morlocks.sql`, 20 tabelas).
   - `pnpm typecheck` → **OK** (`tsc --noEmit` — 0 erros).
-  - `pnpm test` → **OK** (**6/6 arquivos, 21/21 testes passando** — 14 unit + 7 integration em PostgreSQL + `pgvector` reais via PGlite).
-  - `pnpm build` → **OK** (Next.js 16.5.0 Turbopack — **27 rotas compiladas, 0 warnings**).
-  - `pnpm test:e2e` → **OK** (**8/8 testes Playwright passando** em Desktop 1440×900 e Mobile 390×844, incluindo `@axe-core/playwright` 0 violações e bloqueio de rotas scoped sem sessão).
+  - `pnpm lint` → **OK** (`eslint .` — 0 erros, 0 warnings).
+  - `pnpm test` → **OK** (**8/8 arquivos, 29/29 testes passando** — incluindo FSM, semantic zoom, governador adaptativo, BFS, determinismo 100/500/1000, migrations `0000`+`0001`+`0002`, descoberta/aprovação de relações e anti-IDOR em PostgreSQL real via PGlite).
+  - `pnpm build` → **OK** (Next.js 16.5.0 Turbopack — **33 rotas compiladas, 0 warnings**).
+  - `pnpm test:e2e` → **OK** (**8/8 testes Playwright passando** em Desktop e Mobile, confirmando bloqueio de `/api/workspaces/[id]/graph` sem sessão e HTTP `404` em `/internal/graph-benchmark` sem flag).
+  - `PLAYWRIGHT_GPU_METAL=1 VERTEX_ENABLE_BENCHMARK_HARNESS=1 pnpm test:e2e tests/e2e/graph-benchmark.spec.ts --workers=1` → **OK** (**5/5 testes passando** em Desktop 1440×900 e Mobile 390×844: benchmarks 100/500/1000, voo GSAP real, inspector com evidências, 0 violações `@axe-core/playwright` WCAG 2.2 AA, cancelamento mid-flight, retorno de pose, modos Clusters/Caminho, `WEBGL_lose_context` + recuperação, `prefers-reduced-motion` e estresse 10x mount/unmount).
 - **Limitações/pendências e decisões (ADRs):**
-  - ADRs `0002` e `0003` atualizados para `Aceito`.
-  - **Teste real opt-in contra Google Gemini API e Vercel Blob:** pendente de configuração local de `.env.local` pelo proprietário (`DATABASE_URL`, `BETTER_AUTH_SECRET`, e opcionalmente `BLOB_READ_WRITE_TOKEN`, `GOOGLE_GENERATIVE_AI_API_KEY`, `AI_GENERATION_MODEL`, `AI_EMBEDDING_MODEL`).
-  - Sem antivírus server-side no tier gratuito — limitação exibida explicitamente na UI de upload.
-  - Logo 02 (asset vetorial oficial) segue pendente (wordmark provisório em uso).
+  - `docs/adr/0004-graph-engine.md` atualizado para **Aceito**.
+  - Medições mobile foram executadas em emulação Chromium 390×844 sobre Apple M1; validação em Safari iOS físico e Firefox/Safari macOS permanece registrada para a janela de refinamento (Fase 5).
+  - Logo 02 (asset vetorial oficial) permanece pendente (wordmark provisório em uso).
 
 ---
 
@@ -49,11 +62,12 @@ Atualizado em 05/12/2026 — **Fase 2 (Knowledge Core) concluída**; aguardando 
 
 - **Fase 0 — Blueprint & Validation (05/12/2026):** Concluída. Auditoria de ambiente/versões/licenças/quotas, ADRs `0001`–`0005` e revisão do `ROADMAP.md`.
 - **Fase 1 — Foundation (05/12/2026):** Concluída e enviada ao GitHub (`b5453c3`). Scaffold Next.js 16 + React 19 + TS strict + Tailwind v4, Design System Editorial Precision, Better Auth, CRUD de Workspaces com isolamento anti-IDOR, App Shell responsivo, CI e gates verdes.
+- **Fase 2 — Knowledge Core (05/12/2026):** Concluída. Upload privado, extração PDF `unpdf`, jobs persistentes, leitor `pdfjs-dist`, busca híbrida FTS + `pgvector`, RAG com citações verificadas, consentimento e cota atômica.
 
 ---
 
 ## Próxima ação autorizada
-**Fase 2 encerrada.** Aguardando revisão do proprietário, autorização para commit/push em português simples (ex.: `Fase 2: adiciona fontes privadas, leitor PDF e pesquisa com citacoes`) e autorização explícita para iniciar a **Fase 3 — Spatial Intelligence (Vertex Graph 3D nativo Nível 3)**.
+**Fase 3 encerrada.** Aguardando revisão do proprietário, autorização para commit/push em português simples (ex.: `Fase 3: adiciona Vertex Graph 3D nativo com shaders autorais, worker e benchmarks`) e autorização explícita para iniciar a **Fase 4 — Content Studio (Notes, Documents e Canvas)**.
 
 ---
 

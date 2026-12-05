@@ -11,6 +11,12 @@ import { Input, Textarea } from "@/design-system/primitives/input";
 import { Dialog, DialogContent } from "@/design-system/primitives/dialog";
 import { Badge, ErrorBanner } from "@/design-system/primitives/states";
 import { ThemeToggle } from "@/design-system/patterns/theme-toggle";
+import {
+  QUALITY_PROFILES,
+  readStoredQualityPreference,
+  writeStoredQualityPreference,
+} from "@/engines/spatial-3d/quality/profiles";
+import type { QualityPreference } from "@/engines/spatial-3d/types";
 
 interface WorkspaceSettingsViewProps {
   workspace: WorkspaceDTO;
@@ -32,6 +38,27 @@ export function WorkspaceSettingsView({
   const [savedNotice, setSavedNotice] = React.useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
   const [aiSettings, setAiSettings] = React.useState<WorkspaceAiSettingsDTO>(initialAiSettings);
+  const [graphQualityVersion, setGraphQualityVersion] = React.useState(0);
+  const graphQuality = React.useSyncExternalStore<QualityPreference>(
+    React.useCallback(
+      (onStoreChange) => {
+        const handler = () => onStoreChange();
+        window.addEventListener("storage", handler);
+        return () => window.removeEventListener("storage", handler);
+      },
+      [],
+    ),
+    () => {
+      void graphQualityVersion;
+      return readStoredQualityPreference();
+    },
+    () => "auto",
+  );
+
+  const handleGraphQualityChange = (next: QualityPreference) => {
+    writeStoredQualityPreference(next);
+    setGraphQualityVersion((v) => v + 1);
+  };
 
   const canEdit = workspace.role === "owner" || workspace.role === "editor";
   const canDelete = workspace.role === "owner";
@@ -177,6 +204,35 @@ export function WorkspaceSettingsView({
           </p>
         </div>
         <ThemeToggle />
+      </section>
+
+      {/* Gráficos 3D (Vertex Graph) */}
+      <section className="space-y-3 rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-fg">Gráficos 3D (Vertex Graph)</h2>
+            <p className="text-sm text-fg-secondary">
+              Modo Automático inicia em Balanced e ajusta conforme o tempo de quadro real do seu dispositivo.
+            </p>
+          </div>
+          <select
+            aria-label="Perfil gráfico do Vertex Graph 3D"
+            value={graphQuality}
+            onChange={(e) => handleGraphQualityChange(e.target.value as QualityPreference)}
+            className="h-9 rounded-[var(--radius-control)] border border-border-control bg-surface px-3 text-sm text-fg"
+          >
+            <option value="auto">Automático (recomendado)</option>
+            <option value="ultra">{QUALITY_PROFILES.ultra.label} (DPR ≤ 1.75)</option>
+            <option value="high">{QUALITY_PROFILES.high.label} (DPR ≤ 1.5)</option>
+            <option value="balanced">{QUALITY_PROFILES.balanced.label} (DPR ≤ 1.25)</option>
+            <option value="performance">{QUALITY_PROFILES.performance.label} (DPR ≤ 1.0)</option>
+          </select>
+        </div>
+        {graphQuality === "ultra" ? (
+          <p className="text-xs text-warning">
+            O perfil Ultra manual pode elevar uso de GPU em dispositivos integrados. Volte para Automático se notar queda de fluidez.
+          </p>
+        ) : null}
       </section>
 
       {/* Privacidade e Consentimento IA */}

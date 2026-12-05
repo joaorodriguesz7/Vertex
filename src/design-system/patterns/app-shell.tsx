@@ -28,6 +28,7 @@ import { Button } from "@/design-system/primitives/button";
 import { ThemeToggle } from "./theme-toggle";
 import { CommandPalette } from "./command-palette";
 import { useShellStore } from "./shell-store";
+import { clearAllGraphReturnPoses } from "@/engines/spatial-3d/camera/pose-storage";
 
 export interface ShellNavWorkspace {
   id: string;
@@ -84,6 +85,7 @@ export function AppShell({ workspace, userName, children }: AppShellProps) {
   const handleSignOut = async () => {
     setSigningOut(true);
     try {
+      clearAllGraphReturnPoses();
       await signOut();
       router.push("/entrar");
       router.refresh();
@@ -91,6 +93,8 @@ export function AppShell({ workspace, userName, children }: AppShellProps) {
       setSigningOut(false);
     }
   };
+
+  const isFullBleedGraph = pathname === `${base}/graph` || pathname.startsWith(`${base}/graph/`);
 
   return (
     <div className="flex min-h-dvh w-full bg-bg text-fg">
@@ -362,7 +366,15 @@ export function AppShell({ workspace, userName, children }: AppShellProps) {
           </div>
         </header>
 
-        <main className="flex-1 px-4 py-6 pb-24 sm:px-6 md:pb-8 lg:px-8">{children}</main>
+        <main
+          className={
+            isFullBleedGraph
+              ? "relative flex-1 overflow-hidden p-0 pb-16 sm:pb-0"
+              : "flex-1 px-4 py-6 pb-24 sm:px-6 md:pb-8 lg:px-8"
+          }
+        >
+          {children}
+        </main>
       </div>
 
       {/* Bottom navigation mobile (<640px) — acesso aos 6 módulos (Início, Fontes, Graph, Notas, Mais) */}

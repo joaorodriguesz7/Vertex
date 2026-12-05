@@ -1,23 +1,46 @@
-import { ModulePhaseNotice } from "@/modules/workspaces/ui/module-phase-notice";
+import { headers } from "next/headers";
+import { notFound, redirect } from "next/navigation";
+import { getOptionalSession } from "@/server/auth/auth";
+import { getDb } from "@/server/db/client";
+import { createRequestId } from "@/server/security/errors";
+import { requireWorkspaceAccess } from "@/server/security/workspace-guard";
+import { canEditWorkspace } from "@/modules/workspaces/domain/types";
+import { getWorkspaceGraphSnapshot } from "@/modules/graph/application/graph-service";
+import { VertexGraphWorkspace } from "@/modules/graph/ui/vertex-graph-workspace";
+
+export const dynamic = "force-dynamic";
 
 export default async function GraphModulePage({
   params,
 }: {
   params: Promise<{ workspaceId: string }>;
 }) {
+  const user = await getOptionalSession(await headers());
+  if (!user) redirect("/entrar");
+
   const { workspaceId } = await params;
+  const db = getDb();
+
+  let access;
+  try {
+    access = await requireWorkspaceAccess(db, {
+      userId: user.id,
+      workspaceId,
+      requestId: createRequestId(),
+    });
+  } catch {
+    notFound();
+  }
+
+  const initialSnapshot = await getWorkspaceGraphSnapshot(db, {
+    workspaceId: access.workspace.id,
+  });
+
   return (
-    <ModulePhaseNotice
-      workspaceId={workspaceId}
-      moduleName="Vertex Graph — Spatial Intelligence (3D)"
-      phaseLabel="Fase 3 — Spatial Intelligence"
-      midnight
-      summary="O universo de conhecimento nativamente tridimensional (Creative Engineering Nível 3) será entregue na Fase 3, alimentado exclusivamente por fontes e vínculos reais do workspace. Nunca será substituído por grafo 2D."
-      deliverables={[
-        "Cena WebGL2 real (Three.js + R3F v9 + Drei v10) com layout d3-force-3d em Web Worker determinístico.",
-        "Raycasting direto, voo cinematográfico de câmera com GSAP cancelável, zoom semântico com histerese e retorno à pose anterior.",
-        "Shaders GLSL autorais, perfis adaptativos (Balanced/High/Ultra/Performance), suporte a reduced motion e lista acessível sem GPU.",
-      ]}
+    <VertexGraphWorkspace
+      workspaceId={access.workspace.id}
+      initialSnapshot={initialSnapshot}
+      canEdit={canEditWorkspace(access.role)}
     />
   );
 }

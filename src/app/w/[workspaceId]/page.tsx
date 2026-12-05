@@ -17,6 +17,7 @@ import { createRequestId } from "@/server/security/errors";
 import { DrizzleWorkspaceRepository } from "@/modules/workspaces/infrastructure/drizzle-workspace-repository";
 import { getWorkspaceUseCase } from "@/modules/workspaces/application/use-cases";
 import { listWorkspaceSources } from "@/modules/sources/application/sources-service";
+import { getWorkspaceGraphSnapshot } from "@/modules/graph/application/graph-service";
 import { Badge } from "@/design-system/primitives/states";
 import { Button } from "@/design-system/primitives/button";
 
@@ -45,7 +46,10 @@ export default async function WorkspaceOverviewPage({
     notFound();
   }
 
-  const recentSources = await listWorkspaceSources(db, { workspaceId: workspace.id });
+  const [recentSources, graphSnapshot] = await Promise.all([
+    listWorkspaceSources(db, { workspaceId: workspace.id }),
+    getWorkspaceGraphSnapshot(db, { workspaceId: workspace.id }),
+  ]);
   const readyCount = recentSources.filter((s) => s.status === "ready").length;
 
   const modules = [
@@ -68,9 +72,9 @@ export default async function WorkspaceOverviewPage({
     {
       href: `/w/${workspace.id}/graph`,
       name: "Graph 3D",
-      phase: "Fase 3",
-      active: false,
-      description: "Universo de conhecimento nativamente 3D em WebGL2 com voo cinematográfico.",
+      phase: "Ativo",
+      active: true,
+      description: `${graphSnapshot.stats.totalNodes} nó(s) e ${graphSnapshot.stats.totalEdges} relação(ões) no universo WebGL2.`,
       icon: Orbit,
     },
     {
@@ -134,7 +138,7 @@ export default async function WorkspaceOverviewPage({
             Módulos do workspace
           </h2>
           <span className="font-mono text-[11px] text-fg-muted">
-            Fase 2 — Knowledge Core ativo
+            Fase 3 — Spatial Intelligence ativo
           </span>
         </div>
 

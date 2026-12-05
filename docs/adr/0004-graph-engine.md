@@ -1,6 +1,6 @@
 # ADR-0004: Motor 3D Nativo do Vertex Graph (Creative Engineering Nível 3)
 
-- **Status:** Proposto (Fase 0 — protótipo e benchmark real na Fase 3)
+- **Status:** Aceito (implementado e medido em hardware real na Fase 3 em 05/12/2026)
 - **Data:** 2026-12-05
 - **Escopo:** Stack WebGL2/R3F/GSAP/Worker, compatibilidade React 19, arquitetura modular do motor espacial, perfis adaptativos, acessibilidade e plano de benchmarks em hardware real.
 
@@ -76,11 +76,21 @@ Executar suíte determinística de fixtures com **100**, **500** e **1.000 nós*
 
 ---
 
-## 3. Riscos e Pendências para Verificação na Fase 3
+## 3. Verificações e Benchmark Real Executados na Fase 3 (05/12/2026)
 
-1. **Compatibilidade exata de `@react-three/postprocessing` + `three` em React 19:** Validar no momento da instalação na Fase 3; caso `@react-three/postprocessing` apresente regressão com a versão corrente do `three`, usar wrapper próprio sobre `postprocessing` (MIT) integrado ao `useFrame` do R3F v9.
-2. **Estabilidade de memória em Apple M1 8 GB + mobile Safari iOS:** Limitar render targets de pós-processamento (half-float quando suportado, resolução reduzida para volume/bloom) e manter labels DOM estritamente limitados (máx. ~20–30 rótulos prioritários visíveis simultaneamente via culling/LOD).
-3. **Teste em hardware mobile real:** Dependerá de dispositivo físico disponível ao proprietário ou simulador (registrando exatamente em qual hardware foi medido, sem extrapolar promessas).
+1. **Stack validada e travada no `pnpm-lock.yaml` (React 19 + Next.js 16.5.0):**
+   - `three@0.187.0` (MIT), `@types/three@0.187.0`, `@react-three/fiber@9.8.2` (MIT), `@react-three/drei@10.7.9` (MIT), `@react-three/postprocessing@3.2.2` (MIT), `postprocessing@6.39.6` (Zlib), `d3-force-3d@3.0.8` (MIT), `gsap@3.15.1` (Webflow Standard No-Charge License).
+   - Selective Bloom implementado via HDR luminance threshold (`> 1.0`, `mipmapBlur`) + `ToneMappingMode.ACES_FILMIC`, evitando segundo pass pesado de máscara e mantendo labels DOM 100% fora do pós-processamento.
+   - Troca de perfil gráfico ocorre **in-place** sem destruir/recriar o contexto WebGL2 (`<Canvas>`).
+2. **Medições reais em Apple M1 8 GB (macOS 27.2.1 · Chromium ANGLE Metal Renderer · perfil inicial `Auto (Balanced)`):**
+   - **100 nós / 164 arestas (Desktop 1440×900, DPR 1.0):** `p50 = 16.6 ms`, `p95 = 17.6 ms`, `58.6 FPS`, Web Worker layout `104.9 ms`.
+   - **500 nós / 855 arestas (Desktop 1440×900, DPR 1.0):** `p50 = 16.6 ms`, `p95 = 17.7 ms`, `59.9 FPS`, Web Worker layout `343.5 ms`.
+   - **1.000 nós / 1.706 arestas (Desktop 1440×900, DPR 1.0):** `p50 = 16.6 ms`, `p95 = 17.5 ms`, `59.7 FPS`, Web Worker layout `487.8 ms`.
+   - **100 nós / 164 arestas (Viewport Mobile 390×844, DPR 1.25):** `p50 = 16.6 ms`, `p95 = 19.5 ms`, `59.0 FPS`, Web Worker layout `97.3 ms`.
+   - **500 nós / 855 arestas (Viewport Mobile 390×844, DPR 1.25):** `p50 = 16.6 ms`, `p95 = 18.6 ms`, `59.6 FPS`, Web Worker layout `342.8 ms`.
+   - **Estresse 10x mount/unmount:** `geometries: 9 → 9`, `textures: 17 → 17`, `0` erros de página (zero vazamento perceptível).
+   - **Software WebGL (SwiftShader headless sem GPU):** 100 nós `p50 = 29.7 ms / p95 = 35.0 ms` (governador adaptativo reduz automaticamente `Balanced → Performance` conforme especificação).
+3. **Limitação honesta registrada:** Medições mobile executadas em emulação Chromium 390×844 (Pixel 7 profile) rodando sobre Apple M1 Metal; teste em Safari iOS físico e Firefox/Safari macOS permanece pendente para a Fase 5/6 conforme disponibilidade de dispositivo.
 
 ---
 

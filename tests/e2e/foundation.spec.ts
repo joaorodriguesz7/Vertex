@@ -77,5 +77,14 @@ test.describe("VERTEX Foundation — Landing, Auth, A11y & Responsividade", () =
       { data: { question: "teste" } },
     );
     expect([401, 403, 503]).toContain(chatRes.status());
+
+    const graphRes = await request.get(
+      "/api/workspaces/00000000-0000-4000-8000-000000000001/graph",
+    );
+    expect([401, 503]).toContain(graphRes.status());
+
+    // Harness de benchmark nunca pode ficar exposto em execução padrão (sem flag explícita)
+    const benchRes = await request.get("/internal/graph-benchmark");
+    expect(benchRes.status()).toBe(404);
   });
 });

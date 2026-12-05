@@ -1,5 +1,17 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const useMetalGpu = process.env.PLAYWRIGHT_GPU_METAL === "1" && process.platform === "darwin";
+const chromiumLaunchOptions = useMetalGpu
+  ? {
+      args: [
+        "--use-gl=angle",
+        "--use-angle=metal",
+        "--enable-webgl",
+        "--ignore-gpu-blocklist",
+      ],
+    }
+  : undefined;
+
 export default defineConfig({
   testDir: "./tests/e2e",
   fullyParallel: true,
@@ -14,11 +26,19 @@ export default defineConfig({
   projects: [
     {
       name: "desktop-chromium",
-      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+      use: {
+        ...devices["Desktop Chrome"],
+        viewport: { width: 1440, height: 900 },
+        launchOptions: chromiumLaunchOptions,
+      },
     },
     {
       name: "mobile-chromium",
-      use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
+      use: {
+        ...devices["Pixel 7"],
+        viewport: { width: 390, height: 844 },
+        launchOptions: chromiumLaunchOptions,
+      },
     },
   ],
   webServer: {

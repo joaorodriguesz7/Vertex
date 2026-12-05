@@ -14,7 +14,7 @@ export default async function SourceReaderPage({
   searchParams,
 }: {
   params: Promise<{ workspaceId: string; sourceId: string }>;
-  searchParams: Promise<{ chunk?: string; page?: string }>;
+  searchParams: Promise<{ chunk?: string; page?: string; from?: string }>;
 }) {
   const user = await getOptionalSession(await headers());
   if (!user) redirect("/entrar");
@@ -44,6 +44,7 @@ export default async function SourceReaderPage({
       chunks={detail.chunks}
       initialChunkId={sp.chunk}
       initialPage={Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1}
+      openedFromGraph={sp.from === "graph"}
     />
   );
 }

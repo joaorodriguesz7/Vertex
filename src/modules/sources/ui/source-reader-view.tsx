@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { ArrowLeft, Check, Copy, FileText, Layers } from "lucide-react";
+import { ArrowLeft, Check, Copy, FileText, Layers, Orbit } from "lucide-react";
 import type { SourceChunkDTO, SourceDTO } from "@/modules/sources/domain/types";
 import { Button } from "@/design-system/primitives/button";
 import { Badge, EmptyState, Skeleton } from "@/design-system/primitives/states";
@@ -22,6 +22,7 @@ interface SourceReaderViewProps {
   chunks: SourceChunkDTO[];
   initialChunkId?: string;
   initialPage?: number;
+  openedFromGraph?: boolean;
 }
 
 export function SourceReaderView({
@@ -30,6 +31,7 @@ export function SourceReaderView({
   chunks,
   initialChunkId,
   initialPage = 1,
+  openedFromGraph = false,
 }: SourceReaderViewProps) {
   const isPdf = source.type === "pdf";
   const [viewMode, setViewMode] = React.useState<"pdf" | "chunks">(
@@ -66,7 +68,15 @@ export function SourceReaderView({
       <div className="flex flex-col justify-between gap-4 border-b border-border-subtle pb-4 sm:flex-row sm:items-center">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="ghost" size="sm" asChild className="-ml-2">
+            {openedFromGraph ? (
+              <Button variant="secondary" size="sm" asChild>
+                <Link href={`/w/${workspaceId}/graph`}>
+                  <Orbit className="h-4 w-4" aria-hidden="true" />
+                  Voltar ao Graph 3D
+                </Link>
+              </Button>
+            ) : null}
+            <Button variant="ghost" size="sm" asChild className={openedFromGraph ? "" : "-ml-2"}>
               <Link href={`/w/${workspaceId}/sources`}>
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 Fontes
