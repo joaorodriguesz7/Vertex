@@ -1,14 +1,9 @@
 import { drizzle as drizzleNodePg, type NodePgDatabase } from "drizzle-orm/node-postgres";
-import { drizzle as drizzleNeon, type NeonHttpDatabase } from "drizzle-orm/neon-http";
 import type { PgliteDatabase } from "drizzle-orm/pglite";
-import { neon } from "@neondatabase/serverless";
 import { Pool } from "pg";
 import * as schema from "./schema";
 
-export type VertexDatabase =
-  | NodePgDatabase<typeof schema>
-  | NeonHttpDatabase<typeof schema>
-  | PgliteDatabase<typeof schema>;
+export type VertexDatabase = NodePgDatabase<typeof schema> | PgliteDatabase<typeof schema>;
 
 export class DatabaseNotConfiguredError extends Error {
   constructor() {
@@ -40,17 +35,14 @@ export function getDb(): VertexDatabase {
     throw new DatabaseNotConfiguredError();
   }
 
-  if (isNeonUrl(databaseUrl)) {
-    const sqlClient = neon(databaseUrl);
-    cachedDb = drizzleNeon({ client: sqlClient, schema });
-    return cachedDb;
-  }
-
+  // Usa pg.Pool via TLS para Neon e Postgres padrão: suporta transações interativas
+  // (db.transaction), FOR UPDATE SKIP LOCKED, pgvector e Better Auth sem limitações do neon-http.
   cachedPool = new Pool({
     connectionString: databaseUrl,
+    ssl: isNeonUrl(databaseUrl) ? { rejectUnauthorized: true } : undefined,
     max: 5,
     idleTimeoutMillis: 10000,
-    connectionTimeoutMillis: 10000,
+    connectionTimeoutMillis: 15000,
   });
   cachedDb = drizzleNodePg(cachedPool, { schema });
   return cachedDb;
