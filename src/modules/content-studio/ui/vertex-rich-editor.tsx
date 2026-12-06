@@ -706,7 +706,7 @@ export function VertexRichEditor({
       <div
         onClick={handleContentClick}
         className={cn(
-          "vertex-prose flex-1 px-5 py-4 sm:px-7 sm:py-6",
+          "vertex-prose min-w-0 flex-1 px-4 py-4 sm:px-7 sm:py-6",
           mode === "document" && "mx-auto w-full max-w-[74ch]",
         )}
       >

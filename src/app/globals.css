@@ -33,6 +33,16 @@
   --radius-dialog: 14px;
   --shadow-subtle: 0 1px 2px rgba(17, 19, 24, 0.05), 0 4px 12px rgba(17, 19, 24, 0.04);
   --shadow-panel: 0 8px 28px rgba(17, 19, 24, 0.08);
+
+  /* Motion tokens (Editorial Precision / transitions-polish scale) */
+  --duration-stagger: 40ms;
+  --duration-micro: 80ms;
+  --duration-quick: 150ms;
+  --duration-fast: 250ms;
+  --duration-medium: 350ms;
+  --duration-slow: 400ms;
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --scale-dialog: 0.96;
 }
 
 [data-theme="dark"] {
@@ -241,6 +251,16 @@ body {
   width: 100%;
   margin: 0.9rem 0;
   font-size: 0.875rem;
+  table-layout: fixed;
+  word-break: break-word;
+}
+
+@media (max-width: 639px) {
+  .vertex-prose .ProseMirror table {
+    display: block;
+    overflow-x: auto;
+    max-width: 100%;
+  }
 }
 
 .vertex-prose .ProseMirror th,
@@ -304,4 +324,64 @@ body {
   margin: 0 0.15rem;
   cursor: pointer;
   vertical-align: baseline;
+}
+
+/* Asymmetric Dialog Open/Close Motion (250ms open -> 150ms close) */
+@keyframes vertex-overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes vertex-overlay-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes vertex-dialog-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 6px)) scale(var(--scale-dialog));
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+@keyframes vertex-dialog-out {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 3px)) scale(0.98);
+  }
+}
+
+.vertex-dialog-overlay[data-state="open"] {
+  animation: vertex-overlay-in var(--duration-fast) var(--ease-smooth-out) forwards;
+}
+.vertex-dialog-overlay[data-state="closed"] {
+  animation: vertex-overlay-out var(--duration-quick) var(--ease-smooth-out) forwards;
+}
+.vertex-dialog-content[data-state="open"] {
+  animation: vertex-dialog-in var(--duration-fast) var(--ease-smooth-out) forwards;
+}
+.vertex-dialog-content[data-state="closed"] {
+  animation: vertex-dialog-out var(--duration-quick) var(--ease-smooth-out) forwards;
+}
+
+/* Folha de impressão editorial complementar (fallback complementar ao PDF OSS server-side) */
+@media print {
+  aside,
+  header,
+  nav,
+  [role="toolbar"] {
+    display: none !important;
+  }
+  body,
+  main {
+    background: #ffffff !important;
+    color: #111318 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
 }

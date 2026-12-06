@@ -28,6 +28,7 @@ import { VertexWordmark } from "@/design-system/primitives/wordmark";
 import { Button } from "@/design-system/primitives/button";
 import { ThemeToggle } from "./theme-toggle";
 import { CommandPalette } from "./command-palette";
+import { OfflineBanner } from "./offline-banner";
 import { useShellStore } from "./shell-store";
 import { clearAllGraphReturnPoses } from "@/engines/spatial-3d/camera/pose-storage";
 import { clearAllLocalDrafts } from "@/lib/local-drafts";
@@ -111,6 +112,13 @@ export function AppShell({ workspace, userName, children }: AppShellProps) {
 
   return (
     <div className="flex min-h-dvh w-full bg-bg text-fg">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-[var(--radius-control)] focus:bg-action focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-action-fg focus:shadow-[var(--shadow-panel)]"
+      >
+        Pular para o conteúdo principal
+      </a>
+
       <CommandPalette workspaceId={workspace.id} />
 
       {/* Desktop sidebar */}
@@ -379,11 +387,15 @@ export function AppShell({ workspace, userName, children }: AppShellProps) {
           </div>
         </header>
 
+        <OfflineBanner />
+
         <main
+          id="main-content"
+          tabIndex={-1}
           className={
             isFullBleedWorkspace
-              ? "relative flex-1 overflow-hidden p-0 pb-16 sm:pb-0"
-              : "flex-1 px-4 py-6 pb-24 sm:px-6 md:pb-8 lg:px-8"
+              ? "relative flex-1 overflow-hidden p-0 pb-16 focus:outline-none sm:pb-0"
+              : "flex-1 px-4 py-6 pb-24 focus:outline-none sm:px-6 md:pb-8 lg:px-8"
           }
         >
           {children}

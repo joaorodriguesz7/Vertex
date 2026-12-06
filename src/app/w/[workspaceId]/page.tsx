@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { and, count, eq, isNull } from "drizzle-orm";
+import { and, count, desc, eq, isNull } from "drizzle-orm";
 import {
   ArrowRight,
   BookOpen,
@@ -37,39 +37,69 @@ export default async function WorkspaceOverviewPage({
   const { workspace } = ctx;
   const db = getDb();
 
-  const [recentSources, nodeCountRows, edgeCountRows, noteCountRows, docCountRows, canvasCountRows] =
-    await Promise.all([
-      listWorkspaceSources(db, { workspaceId: workspace.id }),
-      db
-        .select({ total: count() })
-        .from(schema.knowledgeNodes)
-        .where(eq(schema.knowledgeNodes.workspaceId, workspace.id)),
-      db
-        .select({ total: count() })
-        .from(schema.knowledgeEdges)
-        .where(
-          and(
-            eq(schema.knowledgeEdges.workspaceId, workspace.id),
-            eq(schema.knowledgeEdges.status, "confirmed"),
-          ),
+  const [
+    recentSources,
+    nodeCountRows,
+    edgeCountRows,
+    noteCountRows,
+    docCountRows,
+    canvasCountRows,
+    recentNotes,
+    recentDocs,
+  ] = await Promise.all([
+    listWorkspaceSources(db, { workspaceId: workspace.id }),
+    db
+      .select({ total: count() })
+      .from(schema.knowledgeNodes)
+      .where(eq(schema.knowledgeNodes.workspaceId, workspace.id)),
+    db
+      .select({ total: count() })
+      .from(schema.knowledgeEdges)
+      .where(
+        and(
+          eq(schema.knowledgeEdges.workspaceId, workspace.id),
+          eq(schema.knowledgeEdges.status, "confirmed"),
         ),
-      db
-        .select({ total: count() })
-        .from(schema.notes)
-        .where(and(eq(schema.notes.workspaceId, workspace.id), isNull(schema.notes.deletedAt))),
-      db
-        .select({ total: count() })
-        .from(schema.documents)
-        .where(
-          and(eq(schema.documents.workspaceId, workspace.id), isNull(schema.documents.deletedAt)),
-        ),
-      db
-        .select({ total: count() })
-        .from(schema.canvases)
-        .where(
-          and(eq(schema.canvases.workspaceId, workspace.id), isNull(schema.canvases.deletedAt)),
-        ),
-    ]);
+      ),
+    db
+      .select({ total: count() })
+      .from(schema.notes)
+      .where(and(eq(schema.notes.workspaceId, workspace.id), isNull(schema.notes.deletedAt))),
+    db
+      .select({ total: count() })
+      .from(schema.documents)
+      .where(
+        and(eq(schema.documents.workspaceId, workspace.id), isNull(schema.documents.deletedAt)),
+      ),
+    db
+      .select({ total: count() })
+      .from(schema.canvases)
+      .where(
+        and(eq(schema.canvases.workspaceId, workspace.id), isNull(schema.canvases.deletedAt)),
+      ),
+    db
+      .select({
+        id: schema.notes.id,
+        title: schema.notes.title,
+        updatedAt: schema.notes.updatedAt,
+      })
+      .from(schema.notes)
+      .where(and(eq(schema.notes.workspaceId, workspace.id), isNull(schema.notes.deletedAt)))
+      .orderBy(desc(schema.notes.updatedAt))
+      .limit(3),
+    db
+      .select({
+        id: schema.documents.id,
+        title: schema.documents.title,
+        updatedAt: schema.documents.updatedAt,
+      })
+      .from(schema.documents)
+      .where(
+        and(eq(schema.documents.workspaceId, workspace.id), isNull(schema.documents.deletedAt)),
+      )
+      .orderBy(desc(schema.documents.updatedAt))
+      .limit(3),
+  ]);
   const readyCount = recentSources.filter((s) => s.status === "ready").length;
   const totalGraphNodes = Number(nodeCountRows[0]?.total ?? 0);
   const totalGraphEdges = Number(edgeCountRows[0]?.total ?? 0);
@@ -196,21 +226,79 @@ export default async function WorkspaceOverviewPage({
         </div>
       </section>
 
-      {recentSources.length > 0 ? (
-        <section className="space-y-3">
-          <h2 className="text-sm font-semibold text-fg">Fontes recentes</h2>
-          <div className="divide-y divide-border-subtle rounded-[var(--radius-panel)] border border-border-subtle bg-surface">
-            {recentSources.slice(0, 5).map((src) => (
-              <Link
-                key={src.id}
-                href={`/w/${workspace.id}/sources/${src.id}`}
-                className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-surface-muted/60"
-              >
-                <span className="truncate font-medium text-fg">{src.title}</span>
-                <Badge tone={src.status === "ready" ? "success" : "neutral"}>{src.status}</Badge>
-              </Link>
-            ))}
-          </div>
+      {recentSources.length > 0 || recentNotes.length > 0 || recentDocs.length > 0 ? (
+        <section aria-labelledby="resume-heading" className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          {recentSources.length > 0 ? (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 id="resume-heading" className="text-sm font-semibold text-fg">
+                  Fontes recentes
+                </h2>
+                <Link
+                  href={`/w/${workspace.id}/sources`}
+                  className="text-xs font-medium text-action hover:underline"
+                >
+                  Ver todas
+                </Link>
+              </div>
+              <div className="divide-y divide-border-subtle rounded-[var(--radius-panel)] border border-border-subtle bg-surface">
+                {recentSources.slice(0, 4).map((src) => (
+                  <Link
+                    key={src.id}
+                    href={`/w/${workspace.id}/sources/${src.id}`}
+                    className="flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-surface-muted/60"
+                  >
+                    <span className="truncate font-medium text-fg">{src.title}</span>
+                    <Badge tone={src.status === "ready" ? "success" : "neutral"}>
+                      {src.status === "ready" ? "Pronta" : src.status}
+                    </Badge>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {recentNotes.length > 0 || recentDocs.length > 0 ? (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-fg">Retomar produção</h2>
+                <Link
+                  href={`/w/${workspace.id}/notes`}
+                  className="text-xs font-medium text-action hover:underline"
+                >
+                  Abrir Content Studio
+                </Link>
+              </div>
+              <div className="divide-y divide-border-subtle rounded-[var(--radius-panel)] border border-border-subtle bg-surface">
+                {recentNotes.map((note) => (
+                  <Link
+                    key={`n-${note.id}`}
+                    href={`/w/${workspace.id}/notes?noteId=${note.id}`}
+                    className="flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-surface-muted/60"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <StickyNote className="h-3.5 w-3.5 shrink-0 text-action" aria-hidden="true" />
+                      <span className="truncate font-medium text-fg">{note.title}</span>
+                    </span>
+                    <Badge>Nota</Badge>
+                  </Link>
+                ))}
+                {recentDocs.map((doc) => (
+                  <Link
+                    key={`d-${doc.id}`}
+                    href={`/w/${workspace.id}/documents?documentId=${doc.id}`}
+                    className="flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-surface-muted/60"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <FileText className="h-3.5 w-3.5 shrink-0 text-action" aria-hidden="true" />
+                      <span className="truncate font-medium text-fg">{doc.title}</span>
+                    </span>
+                    <Badge tone="action">Documento</Badge>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          ) : null}
         </section>
       ) : null}
     </div>

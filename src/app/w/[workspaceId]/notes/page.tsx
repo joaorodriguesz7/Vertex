@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { getCachedSession, getCachedWorkspace } from "@/server/auth/request-context";
 import { getDb } from "@/server/db/client";
@@ -8,6 +9,7 @@ import {
 } from "@/modules/notes/application/notes-service";
 import { NotesWorkspaceView } from "@/modules/notes/ui/notes-workspace-view";
 
+export const metadata: Metadata = { title: "Vertex Notes" };
 export const dynamic = "force-dynamic";
 
 export default async function NotesModulePage({

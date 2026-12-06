@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { getCachedSession, getCachedWorkspace } from "@/server/auth/request-context";
 import { getDb } from "@/server/db/client";
@@ -10,6 +11,7 @@ import {
 } from "@/modules/intelligence/application/intelligence-service";
 import { IntelligenceView } from "@/modules/intelligence/ui/intelligence-view";
 
+export const metadata: Metadata = { title: "Vertex Intelligence" };
 export const dynamic = "force-dynamic";
 
 export default async function IntelligenceModulePage({

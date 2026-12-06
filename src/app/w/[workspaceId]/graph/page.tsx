@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { getCachedSession, getCachedWorkspace } from "@/server/auth/request-context";
 import { getDb } from "@/server/db/client";
@@ -5,6 +6,7 @@ import { canEditWorkspace } from "@/modules/workspaces/domain/types";
 import { getWorkspaceGraphSnapshot } from "@/modules/graph/application/graph-service";
 import { VertexGraphWorkspace } from "@/modules/graph/ui/vertex-graph-workspace";
 
+export const metadata: Metadata = { title: "Vertex Graph 3D" };
 export const dynamic = "force-dynamic";
 
 export default async function GraphModulePage({

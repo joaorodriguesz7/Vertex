@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { isAuthConfigured } from "@/server/auth/auth";
@@ -11,6 +12,7 @@ import { VertexWordmark } from "@/design-system/primitives/wordmark";
 import { ErrorBanner } from "@/design-system/primitives/states";
 import { Button } from "@/design-system/primitives/button";
 
+export const metadata: Metadata = { title: "Workspaces" };
 export const dynamic = "force-dynamic";
 
 export default async function WorkspacesPage() {

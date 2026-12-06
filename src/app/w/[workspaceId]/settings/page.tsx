@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { getCachedSession, getCachedWorkspace } from "@/server/auth/request-context";
 import { getDb } from "@/server/db/client";
@@ -6,6 +7,7 @@ import { getAiRuntimeStatus } from "@/server/ai/provider";
 import { isPrivateFileUploadAvailable, isVercelBlobConfigured } from "@/server/storage/private-blob";
 import { WorkspaceSettingsView } from "@/modules/workspaces/ui/workspace-settings-view";
 
+export const metadata: Metadata = { title: "Configurações" };
 export const dynamic = "force-dynamic";
 
 export default async function WorkspaceSettingsPage({

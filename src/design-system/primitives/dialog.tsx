@@ -18,11 +18,11 @@ export function DialogContent({
 }: RadixDialog.DialogContentProps & { title: string; description?: string }) {
   return (
     <RadixDialog.Portal>
-      <RadixDialog.Overlay className="fixed inset-0 z-50 bg-[#111318]/45 backdrop-blur-[2px]" />
+      <RadixDialog.Overlay className="vertex-dialog-overlay fixed inset-0 z-50 bg-[#111318]/45 backdrop-blur-[2px]" />
       <RadixDialog.Content
         className={cn(
-          "fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2",
-          "rounded-[var(--radius-dialog)] border border-border-subtle bg-surface p-6 shadow-[var(--shadow-panel)]",
+          "vertex-dialog-content fixed left-1/2 top-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-1.5rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto",
+          "rounded-[var(--radius-dialog)] border border-border-subtle bg-surface p-5 shadow-[var(--shadow-panel)] sm:w-[calc(100%-2rem)] sm:p-6",
           "focus:outline-none",
           className,
         )}

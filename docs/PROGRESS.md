@@ -1,18 +1,49 @@
 # VERTEX — Progress Log
-Atualizado em 06/12/2026 — **Fase 4 (Content Studio: Notes, Documents + PDF OSS real e Canvas) + otimizações de performance/fluidez concluídas e validadas com PostgreSQL real, Neon PostgreSQL migrado (`27` tabelas, `4` migrations `0000`–`0003`), testes unitários/integração/E2E verdes e auditoria independente SENTINEL (todos os 9 achados corrigidos com regressão).** Aguardando revisão do proprietário e autorização expressa para commit/push ou início da Fase 5.
+Atualizado em 06/12/2026 — **Fase 5 (Refinement) concluída e validada:** Landing editorial com escultura 3D autoral lazy (zero bloqueio LCP/FCP + fallback estático `prefers-reduced-motion`), Command Palette global (`⌘K`) com busca real em recursos do workspace e teclado completo, Skip Links, `OfflineBanner`, Error Boundaries (`error.tsx`), Overview com retomada de produção, motion tokens (`transitions-polish`), títulos semânticos por rota, bundle report por rota (`/` em `39,5 KB gzip`, 0 falhas de isolamento), auditoria responsiva `320`–`1920` + zoom `200%` (0 overflow) e `axe-core` WCAG 2.2 AA (`0` violações em 10 telas + Light/Dark). Aguardando revisão, autorização para commit/push e autorização expressa para a **Fase 6 — Release**.
 
 | Entrega | Status |
 |---|---|
 | Marca, slogan e direção visual | aprovados; wordmark provisório `VERTEX` em uso (SVG final Logo 02 pendente) |
-| Escopo v1.1 (seis módulos) | **todos os 6 módulos implementados e ativos** (`Sources`, `Intelligence`, `Graph`, `Notes`, `Documents`, `Canvas`) |
+| Escopo v1.1 (seis módulos) | **todos os 6 módulos implementados, ativos e refinados** (`Sources`, `Intelligence`, `Graph`, `Notes`, `Documents`, `Canvas`) |
 | Arquitetura e Design System | especificados; **ADRs 0001–0005 aceitos** |
 | Creative Engineering Blueprint (Graph 3D Nível 3) | **implementado, otimizado (idle GPU zero) e verificado em hardware real + Neon PostgreSQL real** |
 | **Fase 0 — Blueprint & Validation** | **Concluída** (05/12/2026) |
 | **Fase 1 — Foundation (Auth & Workspaces)** | **Concluída e validada no Neon PostgreSQL real** (auth, sessões, `401` estrito, workspaces, limpeza e anti-IDOR 100% verdes) |
 | **Fase 2 — Knowledge Core (Sources & Intelligence)** | **Validada no Neon PostgreSQL real (core + FTS + PDF `unpdf` + consentimento + citações/cota) · Credenciais opcionais pendentes** (`BLOB_READ_WRITE_TOKEN` na Vercel e `GOOGLE_GENERATIVE_AI_API_KEY` + modelos para Gemini real) |
 | **Fase 3 — Spatial Intelligence (Graph 3D)** | **Concluída e validada no Neon PostgreSQL real + hardware Apple M1 Metal (59,7 FPS @ 1000 nós)** |
-| **Fase 4 — Content Studio (Notes, Documents, Canvas) & Performance** | **Concluída e validada** (migration `0003` aplicada no Neon real, PDF OSS real verificado via `unpdf`, Graph 3D sincronizado, WCAG 2.2 AA `0` violações, 9 achados SENTINEL corrigidos) |
-| **Fase 5 — Hardening & Release Readiness** | **Aguardando autorização explícita** |
+| **Fase 4 — Content Studio (Notes, Documents, Canvas) & Performance** | **Concluída e enviada ao GitHub (`f186882`)** (migration `0003` aplicada no Neon real, PDF OSS real verificado via `unpdf`, Graph 3D sincronizado, 9 achados SENTINEL corrigidos) |
+| **Fase 5 — Refinement (Landing 3D Lazy, A11y, Responsividade, Motion, Estados & Bundle Report)** | **Concluída e validada** (0 violações WCAG 2.2 AA em 10 telas + Light/Dark, 0 overflow `320`–`1920` + zoom `200%`, `/` `39,5 KB gzip` com isolamento 0 falhas) |
+| **Fase 6 — Release** | **Aguardando autorização explícita** |
+
+---
+
+## Registro da Fase 5 — Refinement (06/12/2026)
+
+- **Data, fase, base:** 06/12/2026 | Fase 5 — Refinement | Base Git: `f186882` (`main`). Zero novas dependências instaladas (100% R$ 0).
+- **Entregas e arquivos criados/modificados:**
+  - **Landing editorial com arte 3D autoral lazy sem bloqueio LCP/FCP:** `src/components/landing/hero-spatial-stage.tsx` (renderização SSR imediata com SVG Editorial Precision + `aspect-[420/260]` para CLS 0, carga dinâmica via `requestIdleCallback` pós-paint, respeito absoluto a `prefers-reduced-motion` com rótulo honesto `ESTÁTICO · MOVIMENTO REDUZIDO`) e `src/components/landing/hero-canvas-3d.tsx` (escultura espacial WebGL2 autoral em `three` puro com vértice convergente VERTEX, nós tipados, filamentos Aurora, parallax contido, pausa automática fora do viewport via `IntersectionObserver` e `document.hidden`, `dispose()` integral e recuperação de `webglcontextlost`). Refinamento tipográfico/editorial e Skip Link em `src/app/page.tsx`.
+  - **Command Palette real (`⌘K`) + Teclado & Acessibilidade WCAG 2.2 AA:** `src/design-system/patterns/command-palette.tsx` evoluído com busca em recursos reais do workspace (`GET /api/workspaces/[workspaceId]/resources` sob demanda com `staleTime: 30s` — Fontes, Notas, Documentos, Canvas e Conceitos), navegação completa por setas `↑↓`/`Enter`/`Esc`, `role="combobox"` + `aria-activedescendant`. Skip Links (`Pular para o conteúdo principal` → `#main-content`) adicionados em `src/app/page.tsx`, `src/design-system/patterns/app-shell.tsx`, `src/modules/workspaces/ui/workspaces-view.tsx` e `src/modules/workspaces/ui/auth-form.tsx`. Metadados `<title>` específicos por módulo/página em `workspaces`, `sources`, `intelligence`, `graph`, `notes`, `documents`, `canvas` e `settings`.
+  - **Estados resilientes (`error`, `offline`, `retry`) & Overview refinado:** `src/app/error.tsx` (boundary global seguro sem detalhes técnicos internos), `src/app/w/[workspaceId]/error.tsx` (boundary contextual do workspace), `src/design-system/patterns/offline-banner.tsx` (detecção real `online`/`offline` do browser no `AppShell` com botão `Verificar conexão`), e `src/app/w/[workspaceId]/page.tsx` enriquecido com seção `Retomar produção` (notas e documentos recentes em paralelo leve).
+  - **Motion tokens, microinterações & folha `@media print`:** escala `transitions-polish` em `src/app/globals.css` (`--duration-quick: 150ms`, `--duration-fast: 250ms`, `--ease-smooth-out`), abertura/fechamento assimétricos (`250ms`→`150ms`) + `max-h-[calc(100dvh-2rem)] overflow-y-auto` em `src/design-system/primitives/dialog.tsx`, feedback tátil sutil em `src/design-system/primitives/button.tsx`, folha `@media print` editorial complementar, e ajustes responsivos para `320px`/zoom `200%` em `canvas-flow-surface.tsx`, `vertex-rich-editor.tsx` e tabelas ProseMirror.
+  - **Auditoria automatizada de bundle e refinamento:** `scripts/bundle-report.mjs` (`pnpm bundle:report`) e `tests/e2e/refinement-audit.spec.ts`.
+- **Bundle Report real por rota (`pnpm bundle:report` — 50 chunks client, 0 falhas de isolamento):**
+  - `/` (Landing): **39,5 KB gzip** (7 chunks — zero Three.js, Tiptap, React Flow ou R3F no bundle inicial).
+  - `/entrar` e `/criar-conta`: **51,9 KB gzip** | `/workspaces`: **69,0 KB gzip** | `/w/[id]` (Overview): **71,7 KB gzip**.
+  - `/w/[id]/notes`: **81,2 KB gzip** | `/w/[id]/documents`: **121,0 KB gzip** (Tiptap lazy-loaded).
+  - `/w/[id]/canvas`: **76,3 KB gzip** (`@xyflow/react` lazy-loaded).
+  - `/w/[id]/graph`: **232,4 KB gzip** (isolado exclusivamente em `/graph`).
+- **Validações executadas (diferenciadas — Quality Gate permanente):**
+  - **Executados com sucesso:**
+    - `pnpm typecheck` (`tsc --noEmit`) → **PASS** (0 erros).
+    - `pnpm lint` (`eslint .`) → **PASS** (0 erros, 0 warnings).
+    - `pnpm test` (`vitest run`) → **PASS** (**11/11 arquivos, 38/38 testes**).
+    - `pnpm build` (`next build`) → **PASS** (**44 rotas**, 0 warnings).
+    - `pnpm bundle:report` → **PASS** (**0 falhas de isolamento**).
+    - `PLAYWRIGHT_GPU_METAL=1 pnpm test:e2e --workers=1` → **PASS** (**14/14 testes ativos** em Desktop e Mobile contra `next start` + PostgreSQL real, incluindo `refinement-audit.spec.ts`: Hero 3D lazy + `prefers-reduced-motion`, Skip Link por teclado, Light + Dark WCAG 2.2 AA `0` violações, matriz `320`/`390`/`768`/`1024`/`1440`/`1920` + zoom `200%` com `0` overflow horizontal em todas as telas, Command Palette `⌘K` buscando nota real e navegando por teclado, e `OfflineBanner` real).
+  - **Falhas:** nenhuma.
+  - **Não executados / limitações externas registradas honestamente:**
+    - Testes manuais em **Safari iOS físico**, **Safari macOS** e **Firefox** com **VoiceOver** real permanecem pendentes de verificação manual pelo proprietário (auditoria automatizada executada em Chromium Desktop/Mobile com `@axe-core/playwright`).
+    - Asset vetorial definitivo da **Logo 02** ainda pendente de validação pelo proprietário (wordmark tipográfico provisório sinalizado mantido).
 
 ---
 
@@ -156,7 +187,7 @@ Atualizado em 06/12/2026 — **Fase 4 (Content Studio: Notes, Documents + PDF OS
 ---
 
 ## Próxima ação autorizada
-**Fase 4 concluída, otimizada e migrada no Neon PostgreSQL real (27 tabelas).** Parar aqui conforme governança do projeto: aguardando revisão do proprietário em uso local (`pnpm dev`), autorização para commit/push no Git e autorização explícita para iniciar a **Fase 5 — Hardening & Release Readiness** (ou configurar credenciais opcionais do Google Gemini Free / Vercel Blob).
+**Fase 5 (Refinement) concluída e validada.** Parar aqui conforme governança do projeto: aguardando revisão do proprietário, autorização para commit/push no Git e autorização explícita para iniciar a **Fase 6 — Release** (auditoria final de segurança/Lighthouse/custos R$ 0 e preparação de deploy).
 
 ---
 

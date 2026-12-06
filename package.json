@@ -17,7 +17,8 @@
     "test:e2e": "playwright test",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/server/db/migrate.ts",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "bundle:report": "node scripts/bundle-report.mjs"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.132",

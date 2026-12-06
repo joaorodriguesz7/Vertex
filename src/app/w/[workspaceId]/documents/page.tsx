@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { getCachedSession, getCachedWorkspace } from "@/server/auth/request-context";
 import { getDb } from "@/server/db/client";
@@ -10,6 +11,7 @@ import {
 } from "@/modules/documents/application/documents-service";
 import { DocumentsWorkspaceView } from "@/modules/documents/ui/documents-workspace-view";
 
+export const metadata: Metadata = { title: "Vertex Documents" };
 export const dynamic = "force-dynamic";
 
 export default async function DocumentsModulePage({

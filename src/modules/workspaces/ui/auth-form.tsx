@@ -154,6 +154,12 @@ export function AuthForm({
 
   return (
     <div className="flex min-h-dvh flex-col bg-bg text-fg">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-[var(--radius-control)] focus:bg-action focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-action-fg focus:shadow-[var(--shadow-panel)]"
+      >
+        Pular para o conteúdo principal
+      </a>
       <header className="flex h-16 items-center justify-between border-b border-border-subtle px-4 sm:px-6">
         <Link href="/">
           <VertexWordmark />
@@ -161,7 +167,11 @@ export function AuthForm({
         <ThemeToggle compact />
       </header>
 
-      <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-12">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-12 focus:outline-none"
+      >
         <div className="space-y-6 rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-6 shadow-[var(--shadow-subtle)] sm:p-8">
           <div className="space-y-1.5">
             <h1 className="text-xl font-semibold tracking-tight text-fg">

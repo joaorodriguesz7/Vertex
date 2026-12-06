@@ -726,7 +726,7 @@ function CanvasFlowSurfaceInner({
     <div className="relative flex h-full w-full flex-col">
       {/* Barra superior do Canvas */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-surface px-3 py-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-initial">
           <Input
             value={title}
             disabled={!canWrite}
@@ -735,7 +735,7 @@ function CanvasFlowSurfaceInner({
               scheduleAutoSave();
             }}
             aria-label="Título do canvas"
-            className="h-8 w-52 text-xs font-semibold sm:w-64"
+            className="h-8 w-full min-w-0 text-xs font-semibold sm:w-64"
           />
           <CanvasStatusBadge status={saveStatus} revision={revision} />
         </div>

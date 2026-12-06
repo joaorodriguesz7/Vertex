@@ -163,6 +163,12 @@ export function WorkspacesView({ userId, userName, initialWorkspaces }: Workspac
 
   return (
     <div className="min-h-dvh bg-bg text-fg">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-[var(--radius-control)] focus:bg-action focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-action-fg focus:shadow-[var(--shadow-panel)]"
+      >
+        Pular para o conteúdo principal
+      </a>
       <header className="sticky top-0 z-30 border-b border-border-subtle bg-surface/95 backdrop-blur-sm">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
           <Link href="/">
@@ -179,7 +185,11 @@ export function WorkspacesView({ userId, userName, initialWorkspaces }: Workspac
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto max-w-5xl space-y-6 px-4 py-8 focus:outline-none sm:px-6"
+      >
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div className="space-y-1">
             <h1 className="text-2xl font-semibold tracking-tight text-fg">Seus workspaces</h1>
