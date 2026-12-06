@@ -169,16 +169,18 @@ export function WorkspacesView({ userId, userName, initialWorkspaces }: Workspac
       >
         Pular para o conteúdo principal
       </a>
-      <header className="sticky top-0 z-30 border-b border-border-subtle bg-surface/95 backdrop-blur-sm">
+      <header className="sticky top-0 z-30 border-b border-border-subtle bg-surface/88 backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
           <Link href="/">
             <VertexWordmark />
           </Link>
           <div className="flex items-center gap-2">
-            <span className="hidden font-mono text-xs text-fg-muted sm:inline">{userName}</span>
+            <span className="hidden rounded-full border border-border-subtle bg-surface-muted/70 px-2.5 py-1 font-mono text-[11px] text-fg-secondary sm:inline">
+              {userName}
+            </span>
             <ThemeToggle compact />
-            <Button variant="ghost" size="sm" onClick={handleSignOut} disabled={signingOut}>
-              <LogOut className="h-4 w-4" aria-hidden="true" />
+            <Button variant="ghost" size="sm" onClick={handleSignOut} loading={signingOut}>
+              {!signingOut ? <LogOut className="h-3.5 w-3.5" aria-hidden="true" /> : null}
               {signingOut ? "Saindo..." : "Sair"}
             </Button>
           </div>
@@ -188,11 +190,16 @@ export function WorkspacesView({ userId, userName, initialWorkspaces }: Workspac
       <main
         id="main-content"
         tabIndex={-1}
-        className="mx-auto max-w-5xl space-y-6 px-4 py-8 focus:outline-none sm:px-6"
+        className="mx-auto max-w-5xl space-y-7 px-4 py-10 focus:outline-none sm:px-6"
       >
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-          <div className="space-y-1">
-            <h1 className="text-2xl font-semibold tracking-tight text-fg">Seus workspaces</h1>
+        <div className="flex flex-col justify-between gap-4 border-b border-border-subtle pb-6 sm:flex-row sm:items-end">
+          <div className="space-y-1.5">
+            <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-action">
+              Ambientes isolados
+            </p>
+            <h1 className="text-2xl font-semibold tracking-[-0.025em] text-fg sm:text-[28px]">
+              Seus workspaces
+            </h1>
             <p className="text-sm text-fg-secondary">
               Cada workspace isola suas fontes, evidências, grafo, notas, documentos e canvas.
             </p>
@@ -253,63 +260,96 @@ export function WorkspacesView({ userId, userName, initialWorkspaces }: Workspac
           />
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {workspaces.map((ws) => (
-              <article
-                key={ws.id}
-                className="flex flex-col justify-between gap-4 rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-5 transition-colors hover:border-border-control"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-start justify-between gap-3">
-                    <Link
-                      href={`/w/${ws.id}`}
-                      className="text-base font-semibold text-fg hover:text-action hover:underline"
-                    >
-                      {ws.name}
-                    </Link>
-                    <Badge>{ws.role}</Badge>
+            {workspaces.map((ws) => {
+              const initials = ws.name
+                .trim()
+                .split(/\s+/)
+                .slice(0, 2)
+                .map((p) => p[0] ?? "")
+                .join("")
+                .toUpperCase();
+              return (
+                <article
+                  key={ws.id}
+                  className="vertex-card vertex-card-interactive group relative flex flex-col justify-between gap-5 overflow-hidden rounded-[var(--radius-panel)] p-5"
+                >
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-8 top-0 h-px opacity-0 transition-opacity duration-[var(--duration-fast)] group-hover:opacity-100"
+                    style={{
+                      background:
+                        "linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--action) 55%, transparent) 50%, transparent 100%)",
+                    }}
+                  />
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span
+                          aria-hidden="true"
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] border border-border-subtle bg-surface-muted font-mono text-xs font-semibold text-fg shadow-[var(--shadow-subtle)]"
+                        >
+                          {initials || "WS"}
+                        </span>
+                        <div className="min-w-0">
+                          <Link
+                            href={`/w/${ws.id}`}
+                            className="block truncate text-[15px] font-semibold tracking-[-0.015em] text-fg transition-colors hover:text-action"
+                          >
+                            {ws.name}
+                          </Link>
+                          <span className="block truncate font-mono text-[10.5px] text-fg-muted">
+                            /{ws.slug}
+                          </span>
+                        </div>
+                      </div>
+                      <Badge dot>{ws.role}</Badge>
+                    </div>
+                    <p className="line-clamp-2 text-sm leading-relaxed text-fg-secondary">
+                      {ws.description ?? "Sem descrição cadastrada."}
+                    </p>
                   </div>
-                  <p className="line-clamp-2 text-sm text-fg-secondary">
-                    {ws.description ?? "Sem descrição cadastrada."}
-                  </p>
-                </div>
 
-                <div className="flex items-center justify-between gap-2 border-t border-border-subtle pt-3">
-                  <span className="font-mono text-[11px] text-fg-muted">
-                    Atualizado em {new Date(ws.updatedAt).toLocaleDateString("pt-BR")}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    {ws.role === "owner" || ws.role === "editor" ? (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => openEditDialog(ws)}
-                        aria-label={`Renomear ${ws.name}`}
-                        className="h-8 w-8 min-h-8 min-w-8"
-                      >
-                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                  <div className="flex items-center justify-between gap-2 border-t border-border-subtle pt-3.5">
+                    <span className="font-mono text-[11px] text-fg-muted">
+                      Atualizado em {new Date(ws.updatedAt).toLocaleDateString("pt-BR")}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {ws.role === "owner" || ws.role === "editor" ? (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => openEditDialog(ws)}
+                          aria-label={`Renomear ${ws.name}`}
+                          className="h-8 w-8 min-h-8 min-w-8"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                      ) : null}
+                      {ws.role === "owner" ? (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => setDeleting(ws)}
+                          aria-label={`Excluir ${ws.name}`}
+                          className="h-8 w-8 min-h-8 min-w-8 text-danger hover:text-danger"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                      ) : null}
+                      <Button variant="secondary" size="sm" asChild>
+                        <Link href={`/w/${ws.id}`}>
+                          Abrir
+                          <ArrowRight
+                            className="h-3.5 w-3.5 transition-transform duration-[var(--duration-quick)] group-hover:translate-x-0.5"
+                            aria-hidden="true"
+                          />
+                        </Link>
                       </Button>
-                    ) : null}
-                    {ws.role === "owner" ? (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => setDeleting(ws)}
-                        aria-label={`Excluir ${ws.name}`}
-                        className="h-8 w-8 min-h-8 min-w-8 text-danger hover:text-danger"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Button>
-                    ) : null}
-                    <Button variant="secondary" size="sm" asChild>
-                      <Link href={`/w/${ws.id}`}>
-                        Abrir
-                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Link>
-                    </Button>
+                    </div>
                   </div>
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
         )}
       </main>

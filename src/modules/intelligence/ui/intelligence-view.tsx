@@ -27,6 +27,8 @@ import type { IntelligenceTaskMode, RetrievedChunk } from "@/modules/intelligenc
 import { Button } from "@/design-system/primitives/button";
 import { Input, Textarea } from "@/design-system/primitives/input";
 import { Badge, EmptyState, ErrorBanner } from "@/design-system/primitives/states";
+import { SegmentedControl } from "@/design-system/primitives/tabs";
+import { ProgressBar } from "@/design-system/primitives/progress";
 
 interface IntelligenceViewProps {
   workspaceId: string;
@@ -312,11 +314,16 @@ export function IntelligenceView({
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-col justify-between gap-4 border-b border-border-subtle pb-4 sm:flex-row sm:items-end">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight text-fg">Vertex Intelligence</h1>
-            <Badge tone={aiSettings.consentGranted ? "success" : "warning"}>
+      <div className="flex flex-col justify-between gap-4 border-b border-border-subtle pb-6 sm:flex-row sm:items-end">
+        <div className="space-y-1.5">
+          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-action">
+            Pesquisa fundamentada
+          </p>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-semibold tracking-[-0.025em] text-fg sm:text-[28px]">
+              Vertex Intelligence
+            </h1>
+            <Badge tone={aiSettings.consentGranted ? "success" : "warning"} dot>
               {aiSettings.consentGranted ? "Consentimento ativo" : "IA externa desligada"}
             </Badge>
             <Badge>
@@ -324,56 +331,44 @@ export function IntelligenceView({
             </Badge>
           </div>
           <p className="text-sm text-fg-secondary">
-            Pesquisa orientada a evidências com citações verificáveis e busca textual (FTS) sempre
-            operacional.
+            Respostas ancoradas em citações verificáveis com busca textual (FTS) sempre operacional.
           </p>
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Modo de pesquisa"
-          className="inline-flex rounded-[var(--radius-control)] border border-border-subtle bg-surface-muted p-0.5"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "chat"}
-            onClick={() => setActiveTab("chat")}
-            className={`inline-flex items-center gap-1.5 rounded-[var(--radius-control)] px-3 py-1.5 text-xs font-medium ${
-              activeTab === "chat" ? "bg-surface text-fg shadow-xs" : "text-fg-secondary"
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            Pesquisa IA
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "search"}
-            onClick={() => setActiveTab("search")}
-            className={`inline-flex items-center gap-1.5 rounded-[var(--radius-control)] px-3 py-1.5 text-xs font-medium ${
-              activeTab === "search" ? "bg-surface text-fg shadow-xs" : "text-fg-secondary"
-            }`}
-          >
-            <Search className="h-3.5 w-3.5" aria-hidden="true" />
-            Busca FTS (sem IA)
-          </button>
-        </div>
+        <SegmentedControl
+          ariaLabel="Modo de pesquisa"
+          layoutId="intelligence-mode-tabs"
+          value={activeTab}
+          onChange={setActiveTab}
+          options={[
+            {
+              value: "chat",
+              label: "Pesquisa IA",
+              icon: <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />,
+            },
+            {
+              value: "search",
+              label: "Busca FTS (sem IA)",
+              icon: <Search className="h-3.5 w-3.5" aria-hidden="true" />,
+            },
+          ]}
+        />
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Coluna esquerda: seletor de fontes + histórico */}
         <aside className="space-y-4 lg:col-span-4">
-          <section className="space-y-3 rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-4">
+          <section className="vertex-card space-y-3 rounded-[var(--radius-panel)] p-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-fg-muted">
-                Fontes no escopo ({readySources.length} prontas)
+              <h2 className="font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-fg-muted">
+                Fontes no escopo ({readySources.length}{" "}
+                {readySources.length === 1 ? "pronta" : "prontas"})
               </h2>
               {selectedSourceIds.length > 0 ? (
                 <button
                   type="button"
                   onClick={() => setSelectedSourceIds([])}
-                  className="text-xs text-action hover:underline"
+                  className="text-xs font-medium text-action hover:underline"
                 >
                   Usar todas
                 </button>
@@ -381,7 +376,7 @@ export function IntelligenceView({
             </div>
 
             {readySources.length === 0 ? (
-              <div className="space-y-2 text-xs text-fg-secondary">
+              <div className="space-y-2.5 text-xs text-fg-secondary">
                 <p>Nenhuma fonte indexada ainda neste workspace.</p>
                 <Button variant="secondary" size="sm" asChild>
                   <Link href={`/w/${workspaceId}/sources`}>
@@ -391,36 +386,42 @@ export function IntelligenceView({
                 </Button>
               </div>
             ) : (
-              <ul className="max-h-56 space-y-1.5 overflow-y-auto">
+              <ul className="max-h-60 space-y-1 overflow-y-auto">
                 {readySources.map((src) => {
                   const checked = selectedSourceIds.includes(src.id);
                   return (
                     <li key={src.id}>
-                      <label className="flex cursor-pointer items-start gap-2 rounded-[var(--radius-control)] px-2 py-1.5 text-xs hover:bg-surface-muted">
+                      <label
+                        className={`flex cursor-pointer items-center gap-2.5 rounded-[var(--radius-control)] border px-2.5 py-2 text-xs transition-colors ${
+                          checked
+                            ? "border-action/35 bg-action/[0.06] font-medium text-fg"
+                            : "border-transparent text-fg-secondary hover:bg-surface-muted/75 hover:text-fg"
+                        }`}
+                      >
                         <input
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleSource(src.id)}
-                          className="mt-0.5 accent-action"
+                          className="h-3.5 w-3.5 rounded accent-action"
                         />
-                        <span className="min-w-0 flex-1 truncate text-fg">{src.title}</span>
+                        <span className="min-w-0 flex-1 truncate">{src.title}</span>
                       </label>
                     </li>
                   );
                 })}
               </ul>
             )}
-            <p className="font-mono text-[11px] text-fg-muted">
+            <p className="border-t border-border-subtle pt-2.5 font-mono text-[10.5px] text-fg-muted">
               {selectedSourceIds.length === 0
-                ? "Todas as fontes prontas do workspace serão consultadas."
-                : `${selectedSourceIds.length} fonte(s) selecionada(s).`}
+                ? "Todas as fontes prontas serão consultadas."
+                : `${selectedSourceIds.length} ${selectedSourceIds.length === 1 ? "fonte selecionada" : "fontes selecionadas"}.`}
             </p>
           </section>
 
           {conversations.length > 0 ? (
-            <section className="space-y-2 rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-4">
+            <section className="vertex-card space-y-2.5 rounded-[var(--radius-panel)] p-4">
               <div className="flex items-center justify-between">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-fg-muted">
+                <h2 className="font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-fg-muted">
                   Conversas recentes
                 </h2>
                 <button
@@ -429,7 +430,7 @@ export function IntelligenceView({
                     setActiveConversationId(undefined);
                     setMessages([]);
                   }}
-                  className="text-xs text-action hover:underline"
+                  className="text-xs font-medium text-action hover:underline"
                 >
                   Nova
                 </button>
@@ -440,10 +441,10 @@ export function IntelligenceView({
                     <button
                       type="button"
                       onClick={() => void loadConversation(conv.id)}
-                      className={`w-full truncate rounded-[var(--radius-control)] px-2.5 py-1.5 text-left text-xs ${
+                      className={`w-full truncate rounded-[var(--radius-control)] px-2.5 py-2 text-left text-xs transition-colors ${
                         activeConversationId === conv.id
-                          ? "bg-surface-muted font-medium text-fg"
-                          : "text-fg-secondary hover:bg-surface-muted/70"
+                          ? "border border-border-subtle bg-surface-muted font-medium text-fg"
+                          : "text-fg-secondary hover:bg-surface-muted/65 hover:text-fg"
                       }`}
                     >
                       {conv.title}
@@ -541,24 +542,27 @@ export function IntelligenceView({
             <div className="space-y-4">
               {/* Consentimento explícito de privacidade (ADR-0003) */}
               {!aiSettings.consentGranted ? (
-                <div className="space-y-4 rounded-[var(--radius-panel)] border border-warning/40 bg-surface p-5">
+                <div className="vertex-card relative space-y-4 overflow-hidden rounded-[var(--radius-panel)] p-5 pl-6">
+                  <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1 bg-warning/80" />
                   <div className="flex items-start gap-3">
-                    <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden="true" />
+                    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-warning/10 text-warning">
+                      <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+                    </span>
                     <div className="space-y-2 text-sm text-fg-secondary">
-                      <h2 className="text-base font-semibold text-fg">
+                      <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-fg">
                         Consentimento explícito para IA externa (Google Gemini Free Tier)
                       </h2>
-                      <p>
+                      <p className="text-xs leading-relaxed">
                         Por padrão, nenhum trecho das suas fontes é enviado a provedores externos.
                         Ao ativar o Vertex Intelligence, trechos relevantes selecionados e suas
                         perguntas são enviados à API gratuita do Google Gemini.
                       </p>
-                      <p className="font-medium text-fg">
+                      <p className="text-xs font-medium leading-relaxed text-fg">
                         Aviso importante de privacidade: na modalidade gratuita da Gemini API, os
                         dados enviados podem ser revisados por humanos e utilizados pelo Google para
                         melhorar seus modelos. Não envie documentos confidenciais ou sigilosos.
                       </p>
-                      <p className="text-xs text-fg-muted">
+                      <p className="text-xs leading-relaxed text-fg-muted">
                         Você pode revogar este consentimento a qualquer momento nas Configurações
                         (interrompendo imediatamente novos envios; a revogação não apaga
                         retroativamente dados já processados pelo provedor externo).
@@ -629,13 +633,13 @@ export function IntelligenceView({
               {chatError ? <ErrorBanner title="Aviso" message={chatError} /> : null}
 
               {/* Thread de mensagens */}
-              <div className="min-h-[300px] space-y-4 rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-5">
+              <div className="vertex-card min-h-[260px] space-y-4 rounded-[var(--radius-panel)] p-5">
                 {messages.length === 0 && !streamingDraft ? (
                   <EmptyState
                     icon={<Sparkles className="h-5 w-5" aria-hidden="true" />}
                     title="Pesquise com base nas suas fontes"
                     description="Faça uma pergunta, peça uma síntese ou compare argumentos entre fontes selecionadas. Toda afirmação factual retorna com citações verificáveis."
-                    className="border-0 p-2"
+                    className="border-0 bg-transparent p-3 shadow-none"
                   />
                 ) : (
                   <div className="space-y-4">
@@ -718,11 +722,12 @@ export function IntelligenceView({
                     {streaming ? (
                       <article
                         aria-live="polite"
-                        className="rounded-[var(--radius-control)] border border-action/40 bg-bg p-4"
+                        className="space-y-2.5 rounded-[var(--radius-control)] border border-action/35 bg-action/[0.04] p-4"
                       >
-                        <div className="mb-2 flex items-center justify-between font-mono text-[11px] text-action">
+                        <div className="flex items-center justify-between font-mono text-[11px] text-action">
                           <span>Gerando resposta (citações provisórias em verificação)...</span>
                         </div>
+                        <ProgressBar indeterminate label="Gerando resposta com citações" />
                         <p className="whitespace-pre-wrap text-sm leading-[1.68] text-fg">
                           {streamingDraft || "Recuperando trechos relevantes..."}
                         </p>
@@ -735,31 +740,20 @@ export function IntelligenceView({
               {/* Composer */}
               <form
                 onSubmit={(e) => void handleSendQuestion(e)}
-                className="space-y-3 rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-4"
+                className="vertex-card space-y-3 rounded-[var(--radius-panel)] p-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    {(
-                      [
-                        ["qa", "Pergunta"],
-                        ["synthesis", "Síntese"],
-                        ["comparison", "Comparação"],
-                      ] as const
-                    ).map(([key, label]) => (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => setMode(key)}
-                        className={`rounded-[var(--radius-control)] border px-2.5 py-1 text-xs transition-colors ${
-                          mode === key
-                            ? "border-action bg-surface-muted font-medium text-fg"
-                            : "border-border-subtle text-fg-secondary hover:text-fg"
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
+                  <SegmentedControl
+                    ariaLabel="Modo da pergunta"
+                    layoutId="intelligence-task-mode"
+                    value={mode}
+                    onChange={setMode}
+                    options={[
+                      { value: "qa", label: "Pergunta" },
+                      { value: "synthesis", label: "Síntese" },
+                      { value: "comparison", label: "Comparação" },
+                    ]}
+                  />
                   <span className="font-mono text-[11px] text-fg-muted">
                     {aiSettings.runtime.generationModel ?? "modelo não configurado"}
                   </span>

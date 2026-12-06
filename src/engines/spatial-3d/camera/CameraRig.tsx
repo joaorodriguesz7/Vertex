@@ -30,6 +30,29 @@ interface CameraRigProps {
   onCameraMotion?: () => void;
 }
 
+function applyCameraPoseAndFov(
+  cam: THREE.Camera,
+  controls: OrbitControlsImpl,
+  px: number,
+  py: number,
+  pz: number,
+  tx: number,
+  ty: number,
+  tz: number,
+  fov?: number,
+) {
+  cam.position.set(px, py, pz);
+  controls.target.set(tx, ty, tz);
+  if (typeof fov === "number" && "fov" in cam && typeof (cam as THREE.PerspectiveCamera).fov === "number") {
+    const persp = cam as THREE.PerspectiveCamera;
+    if (Math.abs(persp.fov - fov) > 0.01) {
+      persp.fov = fov;
+      persp.updateProjectionMatrix();
+    }
+  }
+  controls.update();
+}
+
 export function computeOverviewPose(boundingRadius: number): CameraPose {
   const dist = Math.max(26, boundingRadius * 1.95);
   return {
@@ -47,7 +70,7 @@ export function CameraRig({
   labelElementsRef,
   onCameraMotion,
 }: CameraRigProps) {
-  const { camera, size, gl } = useThree();
+  const { camera, size, gl, get } = useThree();
   const controlsRef = React.useRef<OrbitControlsImpl | null>(null);
   const timelineRef = React.useRef<gsap.core.Timeline | null>(null);
   const isFlightUpdatingRef = React.useRef(false);
@@ -142,18 +165,30 @@ export function CameraRig({
     if (!controls) return;
 
     const runFlight = (
-      destinationPos: Vec3,
-      destinationTarget: Vec3,
+      destinationPos: readonly [number, number, number],
+      destinationTarget: readonly [number, number, number],
       durationSec: number,
       onComplete: () => void,
     ) => {
       cancelActiveFlight();
       const flightId = activeFlightId;
+      const [dx, dy, dz] = destinationPos;
+      const [tx, ty, tz] = destinationTarget;
+
+      const activeCamera = get().camera;
+      const startFov =
+        "fov" in activeCamera && typeof (activeCamera as THREE.PerspectiveCamera).fov === "number"
+          ? (activeCamera as THREE.PerspectiveCamera).fov
+          : 50;
+      const targetFov =
+        cameraCommand?.kind === "fly_to_node"
+          ? 44
+          : cameraCommand?.kind === "fly_to_cluster"
+            ? 47
+            : 50;
 
       if (reducedMotion || durationSec <= 0.02) {
-        camera.position.set(...destinationPos);
-        controls.target.set(...destinationTarget);
-        controls.update();
+        applyCameraPoseAndFov(activeCamera, controls, dx, dy, dz, tx, ty, tz, targetFov);
         onCameraMotion?.();
         onComplete();
         return;
@@ -163,35 +198,47 @@ export function CameraRig({
       dispatchInteraction({ type: "FLIGHT_STARTED", flightId });
 
       const proxy = {
-        px: camera.position.x,
-        py: camera.position.y,
-        pz: camera.position.z,
+        px: activeCamera.position.x,
+        py: activeCamera.position.y,
+        pz: activeCamera.position.z,
         tx: controls.target.x,
         ty: controls.target.y,
         tz: controls.target.z,
+        fov: startFov,
       };
 
       const tl = gsap.timeline({
         onUpdate: () => {
-          camera.position.set(proxy.px, proxy.py, proxy.pz);
-          controls.target.set(proxy.tx, proxy.ty, proxy.tz);
-          controls.update();
+          applyCameraPoseAndFov(
+            activeCamera,
+            controls,
+            proxy.px,
+            proxy.py,
+            proxy.pz,
+            proxy.tx,
+            proxy.ty,
+            proxy.tz,
+            proxy.fov,
+          );
           onCameraMotion?.();
         },
         onComplete: () => {
+          applyCameraPoseAndFov(activeCamera, controls, dx, dy, dz, tx, ty, tz, targetFov);
           isFlightUpdatingRef.current = false;
           timelineRef.current = null;
+          onCameraMotion?.();
           onComplete();
         },
       });
 
       tl.to(proxy, {
-        px: destinationPos[0],
-        py: destinationPos[1],
-        pz: destinationPos[2],
-        tx: destinationTarget[0],
-        ty: destinationTarget[1],
-        tz: destinationTarget[2],
+        px: dx,
+        py: dy,
+        pz: dz,
+        tx,
+        ty,
+        tz,
+        fov: targetFov,
         duration: durationSec,
         ease: "power3.inOut",
       });
@@ -215,7 +262,7 @@ export function CameraRig({
       }
       approachDir.normalize();
 
-      const focusDistance = Math.max(9.8, Math.min(14.2, layout.boundingRadius * 0.34));
+      const focusDistance = Math.max(11.6, Math.min(15.6, layout.boundingRadius * 0.38));
       const destPos = nodePos.clone().addScaledVector(approachDir, focusDistance);
       // Leve elevação editorial
       destPos.y += 1.2;
@@ -290,6 +337,7 @@ export function CameraRig({
     cameraCommand,
     layout,
     camera,
+    get,
     size.width,
     reducedMotion,
     activeFlightId,

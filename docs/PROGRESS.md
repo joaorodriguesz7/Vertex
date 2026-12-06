@@ -1,5 +1,5 @@
 # VERTEX — Progress Log
-Atualizado em 06/12/2026 — **Fase 5 (Refinement) concluída e validada:** Landing editorial com escultura 3D autoral lazy (zero bloqueio LCP/FCP + fallback estático `prefers-reduced-motion`), Command Palette global (`⌘K`) com busca real em recursos do workspace e teclado completo, Skip Links, `OfflineBanner`, Error Boundaries (`error.tsx`), Overview com retomada de produção, motion tokens (`transitions-polish`), títulos semânticos por rota, bundle report por rota (`/` em `39,5 KB gzip`, 0 falhas de isolamento), auditoria responsiva `320`–`1920` + zoom `200%` (0 overflow) e `axe-core` WCAG 2.2 AA (`0` violações em 10 telas + Light/Dark). Aguardando revisão, autorização para commit/push e autorização expressa para a **Fase 6 — Release**.
+Atualizado em 06/12/2026 — **Fase 5 (Visual Excellence & Award-Level Creative Engineering) concluída e validada:** Reengenharia completa do Design System Editorial Precision (CSS `@layer base`, tokens multicamadas Apple/Linear/Vercel, 6 novos primitives, Motion Engineering padronizado), reconstrução da Landing Page com escultura 3D procedural em React Three Fiber + shaders GLSL Fresnel/Aurora + storytelling coordenado por GSAP ScrollTrigger + showcase interativo dos 6 módulos, elevação do Vertex Graph 3D (shaders Fresnel dual-lobe + dispersão cromática, anéis orbitais duplos no foco, membranas Fresnel de clusters, compasso espacial equatorial, FOV cinematográfico GSAP + flush imediato de telemetria e HUD compacto), refinamento unificado de todas as 7 interfaces do produto e Visual Quality Gate completo com 21/22 capturas Antes/Depois em `390`–`1440` px (Light e Dark), `0` violações WCAG 2.2 AA, `0` overflow horizontal, `59,4 FPS` @ `1.000` nós (Apple M1 Metal) e `100%` das APIs/persistência preservadas. Aguardando revisão, autorização para commit/push e autorização expressa para a **Fase 6 — Release**.
 
 | Entrega | Status |
 |---|---|
@@ -12,8 +12,54 @@ Atualizado em 06/12/2026 — **Fase 5 (Refinement) concluída e validada:** Land
 | **Fase 2 — Knowledge Core (Sources & Intelligence)** | **Validada no Neon PostgreSQL real (core + FTS + PDF `unpdf` + consentimento + citações/cota) · Credenciais opcionais pendentes** (`BLOB_READ_WRITE_TOKEN` na Vercel e `GOOGLE_GENERATIVE_AI_API_KEY` + modelos para Gemini real) |
 | **Fase 3 — Spatial Intelligence (Graph 3D)** | **Concluída e validada no Neon PostgreSQL real + hardware Apple M1 Metal (59,7 FPS @ 1000 nós)** |
 | **Fase 4 — Content Studio (Notes, Documents, Canvas) & Performance** | **Concluída e enviada ao GitHub (`f186882`)** (migration `0003` aplicada no Neon real, PDF OSS real verificado via `unpdf`, Graph 3D sincronizado, 9 achados SENTINEL corrigidos) |
-| **Fase 5 — Refinement (Landing 3D Lazy, A11y, Responsividade, Motion, Estados & Bundle Report)** | **Concluída e validada** (0 violações WCAG 2.2 AA em 10 telas + Light/Dark, 0 overflow `320`–`1920` + zoom `200%`, `/` `39,5 KB gzip` com isolamento 0 falhas) |
+| **Fase 5 — Refinement & Visual Excellence (Award-Level Creative Engineering)** | **Concluída e validada** (Design System reengenheirado, Landing 3D R3F+GLSL+GSAP, Graph 3D elevado a `59,4 FPS` @ `1.000` nós, 7 interfaces refinadas, 0 violações WCAG 2.2 AA, 0 overflow `320`–`1920` + zoom `200%`, 0 falhas de isolamento de bundle, auditoria Antes/Depois em Light/Dark) |
 | **Fase 6 — Release** | **Aguardando autorização explícita** |
+
+---
+
+## Registro da Fase 5 — Visual Excellence & Award-Level Creative Engineering (06/12/2026)
+
+- **Data, fase, base:** 06/12/2026 | Fase 5 (Etapa Visual Excellence & Creative Engineering Nível 3) | Base Git: `0d0f487` (`main`). Zero novas dependências instaladas (100% R$ 0) e zero alterações em `src/server/`, `src/app/api/`, `db/migrations/` ou contratos de domínio/segurança.
+- **Governança atualizada:** `AGENTS.md` e `docs/ROADMAP.md` atualizados com o **Visual Quality Gate permanente** (exigindo inspeção visual real Antes/Depois em `390`, `768`, `1024`, `1440` px nos temas Light e Dark, zero overflow, WCAG 2.2 AA, `prefers-reduced-motion`, medição real do Graph 3D e proibição de expor avisos de ativos provisórios como Logo 02 na interface pública).
+- **Entregas por frente (40 arquivos modificados, 9 criados, 1 legado removido `src/components/landing/hero-canvas-3d.tsx`):**
+  1. **Reengenharia do Design System & Motion Engineering (`src/app/globals.css`, `src/design-system/primitives/`, `src/design-system/patterns/`):**
+     - Correção estrutural da cascata CSS v4 envolvendo resets em `@layer base` (resolvendo sobrescrita indevida de bordas em superfícies Midnight e controles ghost), sombras multicamadas Apple/Linear/Vercel, scrollbars customizadas, botões táteis com sheen direcional e estados `loading`/`success` (`button.tsx`), `Input`/`Textarea`/`Select` com chevron customizado (`input.tsx`), novos primitives `Surface`/`Kbd`/`SectionLabel`/`PanelHeader` (`surface.tsx`), `DropdownMenu` (`dropdown.tsx`), `Tooltip` (`tooltip.tsx`), `SegmentedControl` com Motion `layoutId` spring (`tabs.tsx`), `ToastViewport` (`<section aria-live="polite">`) + store Zustand (`toast.tsx`), `ProgressBar` determinado/indeterminado (`progress.tsx`), `Skeleton` com shimmer direcional, `EmptyState` em dot-grid, `ErrorBanner` com barra lateral e `Badge` com micro-dot (`states.tsx`), lockup geométrico aberto provisório (`wordmark.tsx`, sem avisos internos na UI pública), e `motion.tsx` (`EditorialReveal` / `StaggerGroup` com `opacity: 1` imediato para contraste WCAG desde o frame 0).
+     - `AppShell`, `CommandPalette`, `ThemeToggle`, `OfflineBanner` e `Providers` elevados com monograma de alto contraste, indicador lateral animado (`layoutId`), tooltips na rail colapsada, header fosco com `<Kbd>⌘K</Kbd>` e lista de comandos agrupada.
+  2. **Landing Page — Creative Engineering Nível 3 (`src/components/landing/hero-r3f-canvas.tsx`, `hero-spatial-stage.tsx`, `landing-storytelling.tsx`, `src/app/page.tsx`):**
+     - Escultura 3D procedural autoral em React Three Fiber + Three.js carregada lazy (`ssr: false`, pós-idle) com lâminas gêmeas do ápice aberto em shader GLSL Fresnel/Aurora iridescente, octaedro cristalino translúcido no ápice, anéis giroscópicos metálicos, 5 morfologias 3D de artefatos (`Fonte`, `Conceito`, `Nota`, `Documento`, `Canvas`), filamentos Bézier 3D com pacotes luminosos GLSL, paralaxe suave de cursor, 4 perspectivas clicáveis (`Convergência`, `Fonte`, `Conexão`, `Criação`), pausa automática fora do viewport/`document.hidden`, `dispose()` completo e fallback estático honesto para `prefers-reduced-motion` (`ESTÁTICO · MOVIMENTO REDUZIDO`).
+     - Narrativa editorial com GSAP + `ScrollTrigger` (`gsap.matchMedia()`, sem `opacity: 0` abaixo da dobra) apresentando o fluxo `Fonte → Conexão → Criação` e estúdio interativo dos 6 módulos claramente identificado como `Demonstração interativa · dados ilustrativos`.
+  3. **Vertex Graph 3D — Spatial Intelligence (`src/engines/spatial-3d/`, `src/modules/graph/ui/`):**
+     - Shaders GLSL elevados: Fresnel dual-lobe + dispersão cromática Aurora mantendo luminância em repouso `< 0,92` para selective bloom cirúrgico (`fresnel-node.glsl.ts`), pacotes luminosos bidirecionais em arestas focadas/caminho (`edge-flow.glsl.ts`), atmosfera Midnight-Steel-Aurora (`volumetric-cone.glsl.ts`).
+     - Montagem de foco cinematográfico em `NodeField.tsx` (prisma `MeshPhysicalMaterial` + núcleo cristalino contra-rotativo + dois anéis orbitais giroscópicos), membranas translúcidas GLSL Fresnel para clusters (`ClusterShells.tsx`), compasso espacial equatorial (`AtmosphereRig.tsx`), respiração de FOV coordenada por GSAP (`50° → 44°` no foco com restauração exata e flush imediato de telemetria em `CameraRig.tsx` + `KnowledgeUniverseScene.tsx`), HUD de observatório em linha única, legenda recolhível compacta, rótulos hairline e termos humanizados (`Textos colados`, `Texto colado`).
+  4. **Refinamento coeso das 7 interfaces:** Auth em composição editorial split com painel Midnight e alternância acessível de senha (`auth-form.tsx`); Workspaces e Overview com monogramas, telemetria real e pluralização natural sem rótulos técnicos (`workspaces-view.tsx`, `w/[workspaceId]/page.tsx`); Sources e Reader com `<Select>`, `ProgressBar` e `SegmentedControl` (`sources-view.tsx`, `source-reader-view.tsx`); Intelligence com `SegmentedControl`, consentimento destacado em barra lateral e empty state limpo (`intelligence-view.tsx`); Notes, Documents e `VertexRichEditor` sem badges de desenvolvedor (`Tiptap OSS`/`PDF OSS`) e rail segmentada `Sumário | Ref. | Versões`; Canvas com barra superior fosca e cards com faixa superior por tipo (`canvas-flow-surface.tsx`, `canvas-workspace-view.tsx`); Settings com `.vertex-card` e `<Select>` (`workspace-settings-view.tsx`).
+- **Métricas reais de performance e bundle pós-elevação:**
+  - **Graph 3D em hardware real (Apple M1 · Chromium ANGLE Metal · `Auto (Balanced)`):**
+
+| Cenário | Resolução / DPR | Nós / Arestas | Layout Worker | p50 frame | p95 frame | FPS médio |
+|---|---|---:|---:|---:|---:|---:|
+| Desktop 100 | 1440×900 / 1.0 | 100 / 164 | 108,4 ms | **16,6 ms** | **17,5 ms** | **57,9 FPS** |
+| Desktop 500 | 1440×900 / 1.0 | 500 / 855 | 358,7 ms | **16,6 ms** | **17,4 ms** | **59,9 FPS** |
+| Desktop 1.000 | 1440×900 / 1.0 | 1.000 / 1.706 | 493,8 ms | **16,6 ms** | **21,2 ms** | **59,4 FPS** |
+| Mobile emulado 100 | 390×844 / 1.25 | 100 / 164 | 98,5 ms | **16,6 ms** | **17,6 ms** | **58,4 FPS** |
+| Mobile emulado 500 | 390×844 / 1.25 | 500 / 855 | 350,1 ms | **16,6 ms** | **17,5 ms** | **59,5 FPS** |
+
+  - **Estresse 10× mount/unmount no Graph 3D:** `geometries: 10 → 10`, `textures: 17 → 17`, `pageErrorsCount: 0` (zero vazamento).
+  - **Bundle Report por rota (`pnpm bundle:report` — 59 chunks client, `0` falhas de isolamento):** `/` (`156,8 KB gzip`, `[core]` com R3F Hero 3D lazy-loaded pós-idle), `/entrar` e `/criar-conta` (`119,3 KB gzip`), `/workspaces` (`129,4 KB gzip`), `/w/[id]` (`133,1 KB gzip`), `/w/[id]/notes` (`143,4 KB gzip`), `/w/[id]/documents` (`183,7 KB gzip`), `/w/[id]/canvas` (`138,2 KB gzip`), `/w/[id]/graph` (`295,0 KB gzip`, `[threeCore]` isolado exclusivamente em `/graph`).
+- **Validações executadas (diferenciadas — Quality Gate permanente):**
+  - **Executados com sucesso:**
+    - `pnpm typecheck` → **PASS** (`0` erros).
+    - `pnpm lint` → **PASS** (`0` erros, `0` warnings).
+    - `pnpm test` → **PASS** (**11/11 arquivos, 38/38 testes** unitários e integração PostgreSQL).
+    - `pnpm build` → **PASS** (**44 rotas**, `0` warnings).
+    - `pnpm bundle:report` → **PASS** (`59` chunks client, `0` falhas de isolamento).
+    - `PLAYWRIGHT_GPU_METAL=1 VERTEX_ENABLE_BENCHMARK_HARNESS=1 pnpm test:e2e tests/e2e/graph-benchmark.spec.ts --workers=1` → **PASS** (**5/5 testes ativos**, 1 teste stress desktop-only skipped em mobile): benchmarks 100/500/1000, aceitação 3D completa (voo, FOV, retorno de pose exato, cancelamento mid-flight, Clusters/Caminho, `reduced-motion`, `WEBGL_lose_context` + recuperação, `0` violações `axe`) e estresse 10×.
+    - `PLAYWRIGHT_GPU_METAL=1 pnpm test:e2e --workers=1` → **PASS** (**14/14 testes ativos** contra `next start` + PostgreSQL real, 8 opt-in/project-scoped skipped): Auth real, `401` estrito, anti-IDOR, Sources, Intelligence, Notes, Documents/PDF `unpdf`, Canvas Undo/Redo, Graph 3D, Command Palette `⌘K`, `OfflineBanner`, Hero 3D lazy + `prefers-reduced-motion`, matriz `320`/`390`/`768`/`1024`/`1440`/`1920` + zoom `200%` (`0` overflow) e WCAG 2.2 AA (`0` violações em Light e Dark).
+    - **Auditoria visual real Antes vs. Depois:** 21 capturas baseline (`before`) e 22 capturas finais (`after`) inspecionadas diretamente (`390`, `768`, `1024`, `1440` px; Light e Dark; todos os 6 módulos + Landing + Auth + Workspaces + Graph focado; `overflow=no` em todas as capturas).
+  - **Falhas:** nenhuma. (Durante a validação foram detectados e corrigidos antes da entrega: cascata Tailwind v4 `@layer base`, `react-hooks/immutability` em R3F/CameraRig, conflito de rótulo acessível no botão de senha, contraste do monograma da sidebar, `aria-label` em `<div>` do toast, `opacity: 0` em animações de entrada sob `axe-core` e atraso de flush da telemetria de retorno de pose no Graph 3D.)
+  - **Não executados / pendências externas registradas honestamente:**
+    - Asset vetorial oficial da **Logo 02** ainda não fornecido pelo proprietário (mantido lockup geométrico aberto provisório sinalizado exclusivamente na documentação técnica).
+    - Validação manual em **Safari iOS físico**, **Safari macOS**, **Firefox** e leitor de tela **VoiceOver** real permanece pendente de execução externa (Playwright local executou Chromium + Apple M1 Metal + `@axe-core/playwright`).
+    - Credenciais opcionais de produção (`GOOGLE_GENERATIVE_AI_API_KEY`, `AI_GENERATION_MODEL`, `AI_EMBEDDING_MODEL`, `BLOB_READ_WRITE_TOKEN` e variáveis/deploy na Vercel) continuam dependentes de configuração manual do proprietário para a Fase 6.
 
 ---
 
@@ -187,7 +233,7 @@ Atualizado em 06/12/2026 — **Fase 5 (Refinement) concluída e validada:** Land
 ---
 
 ## Próxima ação autorizada
-**Fase 5 (Refinement) concluída e validada.** Parar aqui conforme governança do projeto: aguardando revisão do proprietário, autorização para commit/push no Git e autorização explícita para iniciar a **Fase 6 — Release** (auditoria final de segurança/Lighthouse/custos R$ 0 e preparação de deploy).
+**Fase 5 (Refinement & Visual Excellence) concluída e validada.** Parar aqui conforme governança do projeto: aguardando revisão visual e técnica do proprietário, autorização para commit/push no Git e autorização explícita para iniciar a **Fase 6 — Release** (auditoria final de segurança/Lighthouse/custos R$ 0 e preparação de deploy).
 
 ---
 

@@ -449,22 +449,30 @@ export function NotesWorkspaceView({
   return (
     <div className="mx-auto max-w-7xl space-y-5">
       {/* Cabeçalho */}
-      <div className="flex flex-col justify-between gap-3 border-b border-border-subtle pb-4 sm:flex-row sm:items-end">
+      <div className="flex flex-col justify-between gap-3 border-b border-border-subtle pb-5 sm:flex-row sm:items-end">
         <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <StickyNote className="h-4 w-4 text-action" aria-hidden="true" />
-            <h1 className="text-xl font-semibold tracking-tight text-fg">Vertex Notes</h1>
-            <Badge tone="action">Tiptap OSS</Badge>
+          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-action">
+            Escrita em blocos
+          </p>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl font-semibold tracking-[-0.025em] text-fg sm:text-[26px]">
+              Vertex Notes
+            </h1>
           </div>
-          <p className="text-xs text-fg-secondary">
-            Notas em blocos com citações verificáveis, links internos no Graph 3D, autosave com
-            controle de revisão e checkpoints restauráveis.
+          <p className="text-sm text-fg-secondary">
+            Citações verificáveis, links internos no Graph 3D, autosave seguro e checkpoints
+            restauráveis.
           </p>
         </div>
 
         {canWrite ? (
-          <Button variant="primary" size="sm" onClick={() => void handleCreateNote()} disabled={busyAction}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => void handleCreateNote()}
+            loading={busyAction}
+          >
+            {!busyAction ? <Plus className="h-3.5 w-3.5" aria-hidden="true" /> : null}
             Nova nota
           </Button>
         ) : null}
@@ -487,7 +495,7 @@ export function NotesWorkspaceView({
             />
           </div>
 
-          <div className="max-h-[68vh] space-y-1.5 overflow-y-auto rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-2">
+          <div className="vertex-card max-h-[68vh] space-y-1.5 overflow-y-auto rounded-[var(--radius-panel)] p-2">
             {notesQuery.isLoading ? (
               <div className="space-y-2 p-2">
                 <Skeleton className="h-14 w-full" />
@@ -505,12 +513,18 @@ export function NotesWorkspaceView({
                 return (
                   <div
                     key={note.id}
-                    className={`group flex items-start justify-between gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 transition-colors ${
+                    className={`group relative flex items-start justify-between gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 transition-all duration-[var(--duration-quick)] ${
                       isSelected
-                        ? "border-action/50 bg-surface-muted/90"
+                        ? "border-action/40 bg-surface-muted/90 shadow-[var(--shadow-subtle)]"
                         : "border-transparent hover:border-border-subtle hover:bg-surface-muted/45"
                     }`}
                   >
+                    {isSelected ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-2 bottom-2 left-0 w-[2.5px] rounded-r-full bg-action"
+                      />
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => void selectNote(note.id)}
@@ -523,7 +537,8 @@ export function NotesWorkspaceView({
                         {note.excerpt}
                       </span>
                       <span className="mt-1 block font-mono text-[10px] text-fg-muted">
-                        rev. {note.revision} · {note.citationCount} citação(ões)
+                        rev. {note.revision} · {note.citationCount}{" "}
+                        {note.citationCount === 1 ? "citação" : "citações"}
                       </span>
                     </button>
                     {canWrite ? (
@@ -564,7 +579,7 @@ export function NotesWorkspaceView({
           ) : (
             <>
               {/* Barra de título + status de salvamento */}
-              <div className="space-y-2 rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-4">
+              <div className="vertex-card space-y-2 rounded-[var(--radius-panel)] px-5 py-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <StatusPill status={saveStatus} revision={revision} />
@@ -577,15 +592,17 @@ export function NotesWorkspaceView({
                       variant="secondary"
                       size="sm"
                       onClick={() => void persistNote()}
-                      disabled={saveStatus === "saving"}
+                      loading={saveStatus === "saving"}
                     >
-                      <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                      {saveStatus !== "saving" ? (
+                        <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : null}
                       Salvar agora
                     </Button>
                   ) : null}
                 </div>
 
-                <Input
+                <input
                   value={title}
                   disabled={!canWrite}
                   onChange={(e) => {
@@ -595,7 +612,7 @@ export function NotesWorkspaceView({
                   }}
                   aria-label="Título da nota"
                   placeholder="Título da nota..."
-                  className="border-0 bg-transparent px-0 text-xl font-semibold tracking-tight focus-visible:outline-none"
+                  className="w-full bg-transparent py-1 text-xl font-semibold tracking-[-0.02em] text-fg placeholder:text-fg-muted focus:outline-none"
                 />
               </div>
 
@@ -702,9 +719,9 @@ export function NotesWorkspaceView({
 
         {/* Inspetor lateral: Citações verificáveis + Histórico de checkpoints */}
         <aside className="space-y-4 lg:col-span-3">
-          <section className="space-y-3 rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-4">
+          <section className="vertex-card space-y-3 rounded-[var(--radius-panel)] p-4">
             <div className="flex items-center justify-between">
-              <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-fg-muted">
+              <h2 className="flex items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-fg-muted">
                 <BookMarked className="h-3.5 w-3.5 text-action" aria-hidden="true" />
                 Citações ({activeNote?.citations.length ?? 0})
               </h2>
@@ -763,8 +780,8 @@ export function NotesWorkspaceView({
             )}
           </section>
 
-          <section className="space-y-3 rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-4">
-            <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-fg-muted">
+          <section className="vertex-card space-y-3 rounded-[var(--radius-panel)] p-4">
+            <h2 className="flex items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-fg-muted">
               <History className="h-3.5 w-3.5 text-action" aria-hidden="true" />
               Versões ({activeNote?.versions.length ?? 0})
             </h2>

@@ -428,7 +428,7 @@ export function VertexRichEditor({
 
   if (!editor) {
     return (
-      <div className="min-h-[320px] animate-pulse rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-6" />
+      <div className="vertex-skeleton min-h-[340px] rounded-[var(--radius-panel)] border border-border-subtle" />
     );
   }
 
@@ -439,232 +439,235 @@ export function VertexRichEditor({
     <div
       ref={containerRef}
       onKeyDown={handleKeyDown}
-      className="relative flex flex-col rounded-[var(--radius-panel)] border border-border-subtle bg-surface"
+      className="vertex-card relative flex flex-col overflow-hidden rounded-[var(--radius-panel)]"
     >
-      {/* Barra de ferramentas editorial */}
+      {/* Barra de ferramentas editorial compacta e agrupada */}
       {editable ? (
         <div
           role="toolbar"
           aria-label="Formatação do editor"
-          className="flex flex-wrap items-center gap-1 border-b border-border-subtle bg-surface-muted/45 px-2.5 py-2"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-surface-recessed/55 px-3 py-2"
         >
-          <ToolbarButton
-            label="Desfazer"
-            onClick={() => editor.chain().focus().undo().run()}
-            disabled={!editor.can().undo()}
-          >
-            <Undo2 className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Refazer"
-            onClick={() => editor.chain().focus().redo().run()}
-            disabled={!editor.can().redo()}
-          >
-            <Redo2 className="h-3.5 w-3.5" />
-          </ToolbarButton>
+          <div className="flex flex-wrap items-center gap-0.5">
+            <ToolbarButton
+              label="Desfazer"
+              onClick={() => editor.chain().focus().undo().run()}
+              disabled={!editor.can().undo()}
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Refazer"
+              onClick={() => editor.chain().focus().redo().run()}
+              disabled={!editor.can().redo()}
+            >
+              <Redo2 className="h-3.5 w-3.5" />
+            </ToolbarButton>
 
-          <ToolbarDivider />
+            <ToolbarDivider />
 
-          <ToolbarButton
-            label="Título 1"
-            active={editor.isActive("heading", { level: 1 })}
-            onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-          >
-            <Heading1 className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Título 2"
-            active={editor.isActive("heading", { level: 2 })}
-            onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-          >
-            <Heading2 className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Título 3"
-            active={editor.isActive("heading", { level: 3 })}
-            onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-          >
-            <Heading3 className="h-3.5 w-3.5" />
-          </ToolbarButton>
+            <ToolbarButton
+              label="Título 1"
+              active={editor.isActive("heading", { level: 1 })}
+              onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+            >
+              <Heading1 className="h-3.5 w-3.5" />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Título 2"
+              active={editor.isActive("heading", { level: 2 })}
+              onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+            >
+              <Heading2 className="h-3.5 w-3.5" />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Título 3"
+              active={editor.isActive("heading", { level: 3 })}
+              onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
+            >
+              <Heading3 className="h-3.5 w-3.5" />
+            </ToolbarButton>
 
-          <ToolbarDivider />
+            <ToolbarDivider />
 
-          <ToolbarButton
-            label="Negrito"
-            active={editor.isActive("bold")}
-            onClick={() => editor.chain().focus().toggleBold().run()}
-          >
-            <Bold className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Itálico"
-            active={editor.isActive("italic")}
-            onClick={() => editor.chain().focus().toggleItalic().run()}
-          >
-            <Italic className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Sublinhado"
-            active={editor.isActive("underline")}
-            onClick={() => editor.chain().focus().toggleUnderline().run()}
-          >
-            <UnderlineIcon className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Destaque"
-            active={editor.isActive("highlight")}
-            onClick={() => editor.chain().focus().toggleHighlight().run()}
-          >
-            <Highlighter className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Código inline"
-            active={editor.isActive("code")}
-            onClick={() => editor.chain().focus().toggleCode().run()}
-          >
-            <Code className="h-3.5 w-3.5" />
-          </ToolbarButton>
+            <ToolbarButton
+              label="Negrito"
+              active={editor.isActive("bold")}
+              onClick={() => editor.chain().focus().toggleBold().run()}
+            >
+              <Bold className="h-3.5 w-3.5" />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Itálico"
+              active={editor.isActive("italic")}
+              onClick={() => editor.chain().focus().toggleItalic().run()}
+            >
+              <Italic className="h-3.5 w-3.5" />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Sublinhado"
+              active={editor.isActive("underline")}
+              onClick={() => editor.chain().focus().toggleUnderline().run()}
+            >
+              <UnderlineIcon className="h-3.5 w-3.5" />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Destaque"
+              active={editor.isActive("highlight")}
+              onClick={() => editor.chain().focus().toggleHighlight().run()}
+            >
+              <Highlighter className="h-3.5 w-3.5" />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Código inline"
+              active={editor.isActive("code")}
+              onClick={() => editor.chain().focus().toggleCode().run()}
+            >
+              <Code className="h-3.5 w-3.5" />
+            </ToolbarButton>
 
-          <ToolbarDivider />
+            <ToolbarDivider />
 
-          <ToolbarButton
-            label="Lista com marcadores"
-            active={editor.isActive("bulletList")}
-            onClick={() => editor.chain().focus().toggleBulletList().run()}
-          >
-            <List className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Lista numerada"
-            active={editor.isActive("orderedList")}
-            onClick={() => editor.chain().focus().toggleOrderedList().run()}
-          >
-            <ListOrdered className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Checklist"
-            active={editor.isActive("taskList")}
-            onClick={() => editor.chain().focus().toggleTaskList().run()}
-          >
-            <CheckSquare className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Bloco de citação"
-            active={editor.isActive("blockquote")}
-            onClick={() => editor.chain().focus().toggleBlockquote().run()}
-          >
-            <Quote className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Bloco de código"
-            active={editor.isActive("codeBlock")}
-            onClick={() => editor.chain().focus().toggleCodeBlock().run()}
-          >
-            <Code2 className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Linha divisória"
-            onClick={() => editor.chain().focus().setHorizontalRule().run()}
-          >
-            <Minus className="h-3.5 w-3.5" />
-          </ToolbarButton>
+            <ToolbarButton
+              label="Lista com marcadores"
+              active={editor.isActive("bulletList")}
+              onClick={() => editor.chain().focus().toggleBulletList().run()}
+            >
+              <List className="h-3.5 w-3.5" />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Lista numerada"
+              active={editor.isActive("orderedList")}
+              onClick={() => editor.chain().focus().toggleOrderedList().run()}
+            >
+              <ListOrdered className="h-3.5 w-3.5" />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Checklist"
+              active={editor.isActive("taskList")}
+              onClick={() => editor.chain().focus().toggleTaskList().run()}
+            >
+              <CheckSquare className="h-3.5 w-3.5" />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Bloco de citação"
+              active={editor.isActive("blockquote")}
+              onClick={() => editor.chain().focus().toggleBlockquote().run()}
+            >
+              <Quote className="h-3.5 w-3.5" />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Bloco de código"
+              active={editor.isActive("codeBlock")}
+              onClick={() => editor.chain().focus().toggleCodeBlock().run()}
+            >
+              <Code2 className="h-3.5 w-3.5" />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Linha divisória"
+              onClick={() => editor.chain().focus().setHorizontalRule().run()}
+            >
+              <Minus className="h-3.5 w-3.5" />
+            </ToolbarButton>
 
-          <ToolbarDivider />
+            <ToolbarDivider />
 
-          <ToolbarButton
-            label="Mover bloco para cima"
-            onClick={() => moveTopLevelBlock(editor, "up")}
-          >
-            <ArrowUp className="h-3.5 w-3.5" />
-          </ToolbarButton>
-          <ToolbarButton
-            label="Mover bloco para baixo"
-            onClick={() => moveTopLevelBlock(editor, "down")}
-          >
-            <ArrowDown className="h-3.5 w-3.5" />
-          </ToolbarButton>
+            <ToolbarButton
+              label="Mover bloco para cima"
+              onClick={() => moveTopLevelBlock(editor, "up")}
+            >
+              <ArrowUp className="h-3.5 w-3.5" />
+            </ToolbarButton>
+            <ToolbarButton
+              label="Mover bloco para baixo"
+              onClick={() => moveTopLevelBlock(editor, "down")}
+            >
+              <ArrowDown className="h-3.5 w-3.5" />
+            </ToolbarButton>
 
-          {mode === "document" ? (
-            <>
-              <ToolbarDivider />
-              <ToolbarButton
-                label="Inserir tabela 3×3"
-                active={editor.isActive("table")}
-                onClick={() =>
-                  editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
-                }
-              >
-                <TableIcon className="h-3.5 w-3.5" />
-              </ToolbarButton>
-              {editor.isActive("table") ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => editor.chain().focus().addRowAfter().run()}
-                    className="rounded px-2 py-1 font-mono text-[11px] text-fg-secondary hover:bg-surface-muted hover:text-fg"
-                  >
-                    +Linha
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => editor.chain().focus().addColumnAfter().run()}
-                    className="rounded px-2 py-1 font-mono text-[11px] text-fg-secondary hover:bg-surface-muted hover:text-fg"
-                  >
-                    +Coluna
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => editor.chain().focus().deleteTable().run()}
-                    className="rounded px-2 py-1 font-mono text-[11px] text-danger hover:bg-danger/10"
-                  >
-                    Remover tabela
-                  </button>
-                </>
-              ) : null}
-            </>
-          ) : null}
+            {mode === "document" ? (
+              <>
+                <ToolbarDivider />
+                <ToolbarButton
+                  label="Inserir tabela 3×3"
+                  active={editor.isActive("table")}
+                  onClick={() =>
+                    editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
+                  }
+                >
+                  <TableIcon className="h-3.5 w-3.5" />
+                </ToolbarButton>
+                {editor.isActive("table") ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => editor.chain().focus().addRowAfter().run()}
+                      className="rounded px-2 py-1 font-mono text-[11px] text-fg-secondary hover:bg-surface-muted hover:text-fg"
+                    >
+                      +Linha
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => editor.chain().focus().addColumnAfter().run()}
+                      className="rounded px-2 py-1 font-mono text-[11px] text-fg-secondary hover:bg-surface-muted hover:text-fg"
+                    >
+                      +Coluna
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => editor.chain().focus().deleteTable().run()}
+                      className="rounded px-2 py-1 font-mono text-[11px] text-danger hover:bg-danger/10"
+                    >
+                      Remover tabela
+                    </button>
+                  </>
+                ) : null}
+              </>
+            ) : null}
+          </div>
 
-          <ToolbarDivider />
-
-          <button
-            type="button"
-            onClick={onOpenCitationPicker}
-            className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 text-xs font-medium text-action transition-colors hover:border-action hover:bg-action/5"
-          >
-            <BookMarked className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Citar fonte</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenInternalLinkPicker}
-            className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-2.5 text-xs font-medium text-fg-secondary transition-colors hover:border-border-control hover:text-fg"
-          >
-            <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Link interno</span>
-          </button>
-
-          {mode === "document" && onRequestAiSuggest ? (
+          {/* Ações semânticas de conhecimento (agrupadas à direita) */}
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              disabled={!currentSelection}
-              title={
-                currentSelection
-                  ? "Gerar sugestão revisável em diff para o trecho selecionado"
-                  : "Selecione um trecho de texto para solicitar sugestão IA revisável"
-              }
-              onClick={() => currentSelection && onRequestAiSuggest(currentSelection)}
-              className={cn(
-                "inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-control)] border px-2.5 text-xs font-medium transition-colors",
-                currentSelection
-                  ? "border-action bg-action text-action-fg hover:opacity-90"
-                  : "border-border-subtle bg-surface text-fg-muted opacity-65 cursor-not-allowed",
-              )}
+              onClick={onOpenCitationPicker}
+              className="vertex-btn-secondary inline-flex h-7.5 items-center gap-1.5 rounded-[var(--radius-control)] px-2.5 text-xs font-medium text-action"
             >
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{aiSuggestAvailable ? "Sugerir melhoria (diff)" : "Sugestão IA (diff)"}</span>
+              <BookMarked className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Citar fonte</span>
             </button>
-          ) : null}
+
+            <button
+              type="button"
+              onClick={onOpenInternalLinkPicker}
+              className="vertex-btn-secondary inline-flex h-7.5 items-center gap-1.5 rounded-[var(--radius-control)] px-2.5 text-xs font-medium text-fg-secondary hover:text-fg"
+            >
+              <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Link interno</span>
+            </button>
+
+            {mode === "document" && onRequestAiSuggest ? (
+              <button
+                type="button"
+                disabled={!currentSelection}
+                title={
+                  currentSelection
+                    ? "Gerar sugestão revisável em diff para o trecho selecionado"
+                    : "Selecione um trecho de texto para solicitar sugestão IA revisável"
+                }
+                onClick={() => currentSelection && onRequestAiSuggest(currentSelection)}
+                className={cn(
+                  "inline-flex h-7.5 items-center gap-1.5 rounded-[var(--radius-control)] px-2.5 text-xs font-medium transition-all duration-[var(--duration-quick)]",
+                  currentSelection
+                    ? "vertex-btn-primary"
+                    : "border border-border-subtle bg-surface text-fg-muted opacity-55 cursor-not-allowed",
+                )}
+              >
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{aiSuggestAvailable ? "Sugerir melhoria (diff)" : "Sugestão IA (diff)"}</span>
+              </button>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
@@ -713,10 +716,11 @@ export function VertexRichEditor({
         <EditorContent editor={editor} />
       </div>
 
-      {/* Rodapé com métricas e dica */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle px-4 py-2 font-mono text-[11px] text-fg-muted">
-        <span>
-          {words} palavra(s) · {chars} caractere(s)
+      {/* Rodapé com métricas naturais e dica */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle bg-surface-recessed/35 px-4 py-2 font-mono text-[11px] text-fg-muted">
+        <span className="tabular-nums">
+          {words} {words === 1 ? "palavra" : "palavras"} · {chars}{" "}
+          {chars === 1 ? "caractere" : "caracteres"}
         </span>
         <span>
           {editable
@@ -750,10 +754,10 @@ function ToolbarButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "inline-flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] text-fg-secondary transition-colors",
+        "inline-flex h-7.5 w-7.5 items-center justify-center rounded-[6px] text-fg-secondary transition-all duration-[var(--duration-quick)]",
         active
-          ? "bg-action/15 text-action font-semibold"
-          : "hover:bg-surface-muted hover:text-fg",
+          ? "bg-surface text-action shadow-[var(--shadow-control)]"
+          : "hover:bg-surface/80 hover:text-fg",
         disabled && "opacity-40 cursor-not-allowed",
       )}
     >

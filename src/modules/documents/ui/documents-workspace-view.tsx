@@ -28,6 +28,7 @@ import { Button } from "@/design-system/primitives/button";
 import { Input } from "@/design-system/primitives/input";
 import { Dialog, DialogContent } from "@/design-system/primitives/dialog";
 import { Badge, EmptyState, ErrorBanner, Skeleton } from "@/design-system/primitives/states";
+import { SegmentedControl } from "@/design-system/primitives/tabs";
 import { clearLocalDraft, loadLocalDraft, saveLocalDraft } from "@/lib/local-drafts";
 import {
   extractOutlineFromDoc,
@@ -585,16 +586,19 @@ export function DocumentsWorkspaceView({
   return (
     <div className="mx-auto max-w-7xl space-y-5">
       {/* Cabeçalho */}
-      <div className="flex flex-col justify-between gap-3 border-b border-border-subtle pb-4 sm:flex-row sm:items-end">
+      <div className="flex flex-col justify-between gap-3 border-b border-border-subtle pb-5 sm:flex-row sm:items-end">
         <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <FileText className="h-4 w-4 text-action" aria-hidden="true" />
-            <h1 className="text-xl font-semibold tracking-tight text-fg">Vertex Documents</h1>
-            <Badge tone="action">PDF OSS</Badge>
+          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-action">
+            Produção editorial
+          </p>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl font-semibold tracking-[-0.025em] text-fg sm:text-[26px]">
+              Vertex Documents
+            </h1>
           </div>
-          <p className="text-xs text-fg-secondary">
-            Produção documental contínua com tabelas, sumário automático, referências verificáveis,
-            sugestões IA em diff e exportação PDF real.
+          <p className="text-sm text-fg-secondary">
+            Escrita contínua com tabelas, sumário automático, referências verificáveis, sugestões
+            revisáveis em diff e exportação PDF real.
           </p>
         </div>
 
@@ -604,9 +608,9 @@ export function DocumentsWorkspaceView({
               variant="secondary"
               size="sm"
               onClick={() => void handleExportPdf()}
-              disabled={exportingPdf}
+              loading={exportingPdf}
             >
-              <Download className="h-4 w-4" aria-hidden="true" />
+              {!exportingPdf ? <Download className="h-3.5 w-3.5" aria-hidden="true" /> : null}
               {exportingPdf ? "Gerando PDF..." : "Exportar PDF"}
             </Button>
           ) : null}
@@ -615,9 +619,9 @@ export function DocumentsWorkspaceView({
               variant="primary"
               size="sm"
               onClick={() => void handleCreateDocument()}
-              disabled={busyAction}
+              loading={busyAction}
             >
-              <Plus className="h-4 w-4" aria-hidden="true" />
+              {!busyAction ? <Plus className="h-3.5 w-3.5" aria-hidden="true" /> : null}
               Novo documento
             </Button>
           ) : null}
@@ -641,7 +645,7 @@ export function DocumentsWorkspaceView({
             />
           </div>
 
-          <div className="max-h-[70vh] space-y-1.5 overflow-y-auto rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-2">
+          <div className="vertex-card max-h-[70vh] space-y-1.5 overflow-y-auto rounded-[var(--radius-panel)] p-2">
             {docsQuery.isLoading ? (
               <div className="space-y-2 p-2">
                 <Skeleton className="h-14 w-full" />
@@ -659,12 +663,18 @@ export function DocumentsWorkspaceView({
                 return (
                   <div
                     key={doc.id}
-                    className={`group flex items-start justify-between gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 transition-colors ${
+                    className={`group relative flex items-start justify-between gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 transition-all duration-[var(--duration-quick)] ${
                       isSelected
-                        ? "border-action/50 bg-surface-muted/90"
+                        ? "border-action/40 bg-surface-muted/90 shadow-[var(--shadow-subtle)]"
                         : "border-transparent hover:border-border-subtle hover:bg-surface-muted/45"
                     }`}
                   >
+                    {isSelected ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-2 bottom-2 left-0 w-[2.5px] rounded-r-full bg-action"
+                      />
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => void selectDocument(doc.id)}
@@ -722,7 +732,7 @@ export function DocumentsWorkspaceView({
           ) : (
             <>
               {/* Cabeçalho da folha editorial */}
-              <div className="space-y-2 rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-5">
+              <div className="vertex-card space-y-2 rounded-[var(--radius-panel)] px-5 py-4 sm:px-6 sm:py-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <DocStatusPill status={saveStatus} revision={revision} />
                   {canWrite ? (
@@ -730,15 +740,17 @@ export function DocumentsWorkspaceView({
                       variant="secondary"
                       size="sm"
                       onClick={() => void persistDocument()}
-                      disabled={saveStatus === "saving"}
+                      loading={saveStatus === "saving"}
                     >
-                      <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                      {saveStatus !== "saving" ? (
+                        <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : null}
                       Salvar agora
                     </Button>
                   ) : null}
                 </div>
 
-                <Input
+                <input
                   value={title}
                   disabled={!canWrite}
                   onChange={(e) => {
@@ -748,10 +760,10 @@ export function DocumentsWorkspaceView({
                   }}
                   aria-label="Título do documento"
                   placeholder="Título do documento..."
-                  className="border-0 bg-transparent px-0 text-2xl font-semibold tracking-tight focus-visible:outline-none"
+                  className="w-full bg-transparent py-1 text-lg font-semibold tracking-[-0.02em] text-fg placeholder:text-fg-muted focus:outline-none sm:text-[20px]"
                 />
 
-                <Input
+                <input
                   value={subtitle}
                   disabled={!canWrite}
                   onChange={(e) => {
@@ -761,7 +773,7 @@ export function DocumentsWorkspaceView({
                   }}
                   aria-label="Subtítulo do documento"
                   placeholder="Subtítulo ou linha editorial (opcional)..."
-                  className="h-8 border-0 bg-transparent px-0 text-sm text-fg-secondary focus-visible:outline-none"
+                  className="w-full bg-transparent text-sm text-fg-secondary placeholder:text-fg-muted focus:outline-none"
                 />
               </div>
 
@@ -940,48 +952,31 @@ export function DocumentsWorkspaceView({
 
         {/* Painel direito: Outline, Referências e Versões */}
         <aside className="space-y-3 lg:col-span-3">
-          <div
-            role="tablist"
-            aria-label="Painéis do documento"
-            className="grid grid-cols-3 rounded-[var(--radius-control)] border border-border-subtle bg-surface-muted p-0.5 text-xs"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={rightTab === "outline"}
-              onClick={() => setRightTab("outline")}
-              className={`inline-flex items-center justify-center gap-1 rounded-[var(--radius-control)] py-1.5 font-medium ${
-                rightTab === "outline" ? "bg-surface text-fg shadow-xs" : "text-fg-secondary"
-              }`}
-            >
-              <ListTree className="h-3.5 w-3.5" aria-hidden="true" />
-              Sumário
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={rightTab === "references"}
-              onClick={() => setRightTab("references")}
-              className={`inline-flex items-center justify-center gap-1 rounded-[var(--radius-control)] py-1.5 font-medium ${
-                rightTab === "references" ? "bg-surface text-fg shadow-xs" : "text-fg-secondary"
-              }`}
-            >
-              <BookMarked className="h-3.5 w-3.5" aria-hidden="true" />
-              Ref. ({activeDoc?.citations.length ?? 0})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={rightTab === "versions"}
-              onClick={() => setRightTab("versions")}
-              className={`inline-flex items-center justify-center gap-1 rounded-[var(--radius-control)] py-1.5 font-medium ${
-                rightTab === "versions" ? "bg-surface text-fg shadow-xs" : "text-fg-secondary"
-              }`}
-            >
-              <History className="h-3.5 w-3.5" aria-hidden="true" />
-              Versões
-            </button>
-          </div>
+          <SegmentedControl
+            ariaLabel="Painéis do documento"
+            layoutId="documents-inspector-tabs"
+            value={rightTab}
+            onChange={setRightTab}
+            className="w-full justify-between"
+            options={[
+              {
+                value: "outline",
+                label: "Sumário",
+                icon: <ListTree className="h-3.5 w-3.5" aria-hidden="true" />,
+              },
+              {
+                value: "references",
+                label: "Ref.",
+                badge: activeDoc?.citations.length ?? 0,
+                icon: <BookMarked className="h-3.5 w-3.5" aria-hidden="true" />,
+              },
+              {
+                value: "versions",
+                label: "Versões",
+                icon: <History className="h-3.5 w-3.5" aria-hidden="true" />,
+              },
+            ]}
+          />
 
           <div className="rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-4">
             {rightTab === "outline" ? (

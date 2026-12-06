@@ -43,6 +43,23 @@ interface GraphInspectorProps {
   onBeforeNavigateToSource: () => void;
 }
 
+function formatInspectorLabel(raw: string): string {
+  const key = raw.trim().toLowerCase();
+  if (key === "pasted_text" || key === "pasted text") return "Textos colados";
+  if (key === "pdf") return "Documentos PDF";
+  if (key === "md" || key === "markdown") return "Markdown";
+  if (key === "txt") return "Arquivos TXT";
+  return raw;
+}
+
+function formatInspectorSummary(raw: string): string {
+  return raw
+    .replace(/\bPASTED_TEXT\b/g, "Texto colado")
+    .replace(/(\d+)\s+trecho\(s\)\s+indexado\(s\)/gi, (_, n: string) =>
+      n === "1" ? "1 trecho indexado" : `${n} trechos indexados`,
+    );
+}
+
 export function GraphInspector({
   workspaceId,
   snapshot,
@@ -89,8 +106,16 @@ export function GraphInspector({
     <aside
       aria-label={`Inspector do nó ${node.label}`}
       data-testid="vertex-graph-inspector"
-      className="pointer-events-auto flex max-h-[58dvh] w-full flex-col overflow-hidden rounded-t-[var(--radius-dialog)] border border-[#3D4E68]/90 bg-[#0F172A]/95 text-[#F5F5F7] shadow-[0_12px_40px_rgba(0,0,0,0.55)] backdrop-blur-md lg:max-h-full lg:h-full lg:w-[360px] lg:rounded-[var(--radius-panel)]"
+      className="pointer-events-auto relative flex max-h-[58dvh] w-full flex-col overflow-hidden rounded-t-[var(--radius-dialog)] border border-[#344968]/90 bg-[#0B1325]/94 text-[#F5F5F7] shadow-[0_18px_48px_rgba(0,0,0,0.62),inset_0_1px_0_rgba(255,255,255,0.1)] backdrop-blur-md lg:max-h-full lg:h-full lg:w-[368px] lg:rounded-[var(--radius-panel)]"
     >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-8 top-0 h-px"
+        style={{
+          background:
+            "linear-gradient(90deg, transparent 0%, rgba(142,183,255,0.6) 50%, transparent 100%)",
+        }}
+      />
       {/* Cabeçalho */}
       <div className="flex items-start justify-between gap-3 border-b border-[#26364D] px-4 py-3.5">
         <div className="min-w-0 space-y-1">
@@ -107,14 +132,16 @@ export function GraphInspector({
               {NODE_KIND_LABELS[node.kind]}
             </span>
             <span className="rounded-[var(--radius-control)] border border-[#26364D] bg-[#111827]/80 px-2 py-0.5 font-mono text-[10.5px] text-[#A8B9D3]">
-              {node.clusterLabel}
+              {formatInspectorLabel(node.clusterLabel)}
             </span>
           </div>
           <h2 className="break-words text-base font-semibold leading-snug text-[#F5F5F7]">
             {node.label}
           </h2>
           {node.summary ? (
-            <p className="text-xs leading-relaxed text-[#A8B9D3]">{node.summary}</p>
+            <p className="text-xs leading-relaxed text-[#A8B9D3]">
+              {formatInspectorSummary(node.summary)}
+            </p>
           ) : null}
         </div>
         <button

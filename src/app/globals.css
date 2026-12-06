@@ -1,15 +1,27 @@
 @import "tailwindcss";
 
 :root {
+  /* Core Semantic Palette — Editorial Precision / Steel Sky + Aurora Blend */
   --bg: #F5F5F7;
   --surface: #FFFFFF;
+  --surface-elevated: #FFFFFF;
   --surface-muted: #EDEFF3;
+  --surface-recessed: #E9ECF2;
+  --surface-glass: rgba(255, 255, 255, 0.82);
+
   --fg: #111318;
   --fg-secondary: #3D4E68;
   --fg-muted: #526B8D;
-  --border-subtle: #D9DEE7;
+
+  --border-subtle: #DCE1EB;
+  --border-hairline: rgba(17, 24, 39, 0.08);
   --border-control: #76859A;
+  --border-strong: rgba(38, 54, 77, 0.24);
+  --border-specular: rgba(255, 255, 255, 0.88);
+
   --action: #0066CC;
+  --action-deep: #0052A8;
+  --action-glow: rgba(0, 102, 204, 0.22);
   --action-fg: #FFFFFF;
   --focus: #0066CC;
   --success: #176B46;
@@ -26,50 +38,145 @@
   --steel-700: #14233A;
 
   --aurora-gradient: linear-gradient(125deg, #F3E4EC 0%, #C7C3F7 52%, #8EB7FF 100%);
+  --aurora-subtle: linear-gradient(135deg, rgba(243, 228, 236, 0.42) 0%, rgba(199, 195, 247, 0.26) 48%, rgba(142, 183, 255, 0.34) 100%);
   --steel-depth: linear-gradient(180deg, #F1F5F9 0%, #94A3B8 55%, #0F172A 100%);
 
-  --radius-control: 6px;
-  --radius-panel: 10px;
-  --radius-dialog: 14px;
-  --shadow-subtle: 0 1px 2px rgba(17, 19, 24, 0.05), 0 4px 12px rgba(17, 19, 24, 0.04);
-  --shadow-panel: 0 8px 28px rgba(17, 19, 24, 0.08);
+  /* Radii */
+  --radius-control: 7px;
+  --radius-panel: 12px;
+  --radius-dialog: 16px;
 
-  /* Motion tokens (Editorial Precision / transitions-polish scale) */
+  /* Multi-layered Tactile Depth System (Apple x Linear x Vercel) */
+  --shadow-subtle:
+    0 1px 1px rgba(17, 19, 24, 0.04),
+    0 2px 6px rgba(17, 19, 24, 0.035),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --shadow-control:
+    0 1px 1px rgba(17, 19, 24, 0.06),
+    0 1px 2px rgba(17, 19, 24, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  --shadow-control-hover:
+    0 1px 2px rgba(17, 19, 24, 0.08),
+    0 4px 10px -2px rgba(17, 19, 24, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+  --shadow-action:
+    0 1px 1px rgba(0, 38, 84, 0.26),
+    0 4px 12px -2px rgba(0, 102, 204, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  --shadow-action-hover:
+    0 2px 4px rgba(0, 38, 84, 0.28),
+    0 8px 20px -4px rgba(0, 102, 204, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.36);
+  --shadow-card:
+    0 1px 2px rgba(17, 19, 24, 0.04),
+    0 6px 20px -6px rgba(20, 35, 58, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  --shadow-card-hover:
+    0 2px 6px rgba(17, 19, 24, 0.06),
+    0 14px 30px -10px rgba(20, 35, 58, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --shadow-panel:
+    0 4px 12px rgba(17, 19, 24, 0.06),
+    0 20px 44px -12px rgba(17, 19, 24, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --shadow-recessed: inset 0 1px 2px rgba(17, 19, 24, 0.06);
+
+  /* Motion Tokens — transitions-polish 5-dimension scale */
   --duration-stagger: 40ms;
   --duration-micro: 80ms;
   --duration-quick: 150ms;
   --duration-fast: 250ms;
   --duration-medium: 350ms;
   --duration-slow: 400ms;
+  --duration-very-slow: 500ms;
+
   --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-out: cubic-bezier(0, 0, 0.2, 1);
+  --ease-bounce: cubic-bezier(0.34, 1.36, 0.64, 1);
+
+  --distance-micro: 4px;
+  --distance-small: 6px;
+  --distance-base: 8px;
+  --distance-medium: 12px;
+
   --scale-dialog: 0.96;
+  --scale-dropdown: 0.97;
+  --scale-tooltip: 0.98;
+  --blur-small: 2px;
+  --blur-medium: 3px;
 }
 
 [data-theme="dark"] {
   --bg: #111318;
-  --surface: #19212E;
+  --surface: #171E2A;
+  --surface-elevated: #1D2636;
   --surface-muted: #202B3B;
+  --surface-recessed: #121721;
+  --surface-glass: rgba(20, 27, 39, 0.84);
+
   --fg: #F5F5F7;
   --fg-secondary: #C8D0DB;
   --fg-muted: #A8B9D3;
-  --border-subtle: #3D4E68;
-  --border-control: #76859A;
+
+  --border-subtle: #2C3A4F;
+  --border-hairline: rgba(200, 214, 236, 0.11);
+  --border-control: #6C7E97;
+  --border-strong: rgba(168, 185, 211, 0.24);
+  --border-specular: rgba(255, 255, 255, 0.08);
+
   --action: #8EB7FF;
-  --action-fg: #111318;
+  --action-deep: #6D9EF6;
+  --action-glow: rgba(142, 183, 255, 0.24);
+  --action-fg: #0D121B;
   --focus: #8EB7FF;
   --success: #80D6AA;
   --warning: #F1C27A;
   --danger: #FFB4AB;
   --graph-bg: #0F172A;
 
-  --shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(0, 0, 0, 0.24);
-  --shadow-panel: 0 10px 32px rgba(0, 0, 0, 0.42);
+  --aurora-subtle: linear-gradient(135deg, rgba(243, 228, 236, 0.11) 0%, rgba(199, 195, 247, 0.12) 50%, rgba(142, 183, 255, 0.16) 100%);
+
+  --shadow-subtle:
+    0 1px 2px rgba(0, 0, 0, 0.36),
+    0 4px 12px rgba(0, 0, 0, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-control:
+    0 1px 2px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --shadow-control-hover:
+    0 2px 6px rgba(0, 0, 0, 0.48),
+    0 6px 16px -4px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.11);
+  --shadow-action:
+    0 1px 2px rgba(0, 0, 0, 0.45),
+    0 4px 16px -3px rgba(142, 183, 255, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  --shadow-action-hover:
+    0 2px 6px rgba(0, 0, 0, 0.5),
+    0 8px 24px -4px rgba(142, 183, 255, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  --shadow-card:
+    0 1px 2px rgba(0, 0, 0, 0.35),
+    0 8px 24px -8px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-card-hover:
+    0 4px 10px rgba(0, 0, 0, 0.45),
+    0 18px 36px -12px rgba(0, 0, 0, 0.56),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --shadow-panel:
+    0 10px 28px rgba(0, 0, 0, 0.52),
+    0 28px 60px -16px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --shadow-recessed: inset 0 1px 2px rgba(0, 0, 0, 0.36);
 }
 
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
+  --color-surface-elevated: var(--surface-elevated);
   --color-surface-muted: var(--surface-muted);
+  --color-surface-recessed: var(--surface-recessed);
   --color-fg: var(--fg);
   --color-fg-secondary: var(--fg-secondary);
   --color-fg-muted: var(--fg-muted);
@@ -91,24 +198,256 @@
   --radius-dialog: var(--radius-dialog);
 }
 
+@layer base {
+  * {
+    box-sizing: border-box;
+    border-color: var(--border-subtle);
+  }
+
+  html {
+    scroll-behavior: smooth;
+    color-scheme: light;
+  }
+
+  [data-theme="dark"] {
+    color-scheme: dark;
+  }
+
+  html,
+  body {
+    background-color: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    overflow-x: clip;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--action) 20%, transparent);
+    color: var(--fg);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+/* Precision Custom Scrollbars (WebKit + Firefox) */
 * {
-  box-sizing: border-box;
-  border-color: var(--border-subtle);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--steel-300) 42%, transparent) transparent;
 }
 
-html,
-body {
-  background-color: var(--bg);
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--steel-300) 36%, transparent);
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--steel-400) 62%, transparent);
+  border: 1.5px solid transparent;
+  background-clip: padding-box;
+}
+
+/* Tactile Multi-Layer Button Physics */
+.vertex-btn-primary {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--action) 94%, #ffffff) 0%,
+    var(--action) 48%,
+    var(--action-deep) 100%
+  );
+  color: var(--action-fg);
+  border: 1px solid color-mix(in srgb, var(--action-deep) 78%, transparent);
+  box-shadow: var(--shadow-action);
+}
+
+.vertex-btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.22) 48%,
+    transparent 76%
+  );
+  transform: translateX(-125%);
+  transition: transform 520ms var(--ease-smooth-out);
+}
+
+.vertex-btn-primary:hover:not(:disabled) {
+  transform: translateY(-0.5px);
+  box-shadow: var(--shadow-action-hover);
+  filter: brightness(1.03);
+}
+
+.vertex-btn-primary:hover:not(:disabled)::after {
+  transform: translateX(125%);
+}
+
+.vertex-btn-primary:active:not(:disabled) {
+  transform: translateY(0.5px) scale(0.985);
+  box-shadow: 0 1px 2px rgba(0, 38, 84, 0.25), inset 0 1px 2px rgba(0, 0, 0, 0.14);
+  filter: brightness(0.97);
+}
+
+.vertex-btn-secondary {
+  background: linear-gradient(
+    180deg,
+    var(--surface-elevated) 0%,
+    color-mix(in srgb, var(--surface) 88%, var(--surface-muted)) 100%
+  );
   color: var(--fg);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-  overflow-x: clip;
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-control);
 }
 
-:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+.vertex-btn-secondary:hover:not(:disabled) {
+  transform: translateY(-0.5px);
+  border-color: var(--border-strong);
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-control-hover);
+}
+
+.vertex-btn-secondary:active:not(:disabled) {
+  transform: translateY(0.5px) scale(0.985);
+  background: var(--surface-muted);
+  box-shadow: var(--shadow-recessed);
+}
+
+.vertex-btn-danger {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--danger) 94%, #ffffff) 0%,
+    var(--danger) 100%
+  );
+  color: var(--action-fg);
+  border: 1px solid color-mix(in srgb, var(--danger) 85%, #000000);
+  box-shadow: 0 1px 2px rgba(180, 35, 24, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.vertex-btn-danger:hover:not(:disabled) {
+  transform: translateY(-0.5px);
+  filter: brightness(1.04);
+  box-shadow: 0 4px 14px -2px rgba(180, 35, 24, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.vertex-btn-danger:active:not(:disabled) {
+  transform: translateY(0.5px) scale(0.985);
+}
+
+/* Precision Surface & Interactive Card Elevation */
+.vertex-card {
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+  transition:
+    border-color var(--duration-quick) var(--ease-smooth-out),
+    box-shadow var(--duration-fast) var(--ease-smooth-out),
+    transform var(--duration-fast) var(--ease-smooth-out),
+    background-color var(--duration-quick) var(--ease-smooth-out);
+}
+
+.vertex-card-interactive:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card-hover);
+  transform: translateY(-1.5px);
+}
+
+.vertex-card-interactive:active {
+  transform: translateY(0);
+}
+
+/* Precision Form Control Focus Halo */
+.vertex-field {
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-recessed);
+  transition:
+    border-color var(--duration-quick) var(--ease-smooth-out),
+    box-shadow var(--duration-quick) var(--ease-smooth-out),
+    background-color var(--duration-quick) var(--ease-smooth-out);
+}
+
+.vertex-field:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+.vertex-field:focus-visible,
+.vertex-field:focus {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px var(--action-glow), var(--shadow-recessed);
+  outline: none;
+}
+
+/* Editorial Shimmer Skeleton (directional light sweep, not generic pulse) */
+@keyframes vertex-shimmer {
+  0% {
+    background-position: -220% 0;
+  }
+  100% {
+    background-position: 220% 0;
+  }
+}
+
+.vertex-skeleton {
+  background: linear-gradient(
+    105deg,
+    var(--surface-muted) 25%,
+    color-mix(in srgb, var(--surface) 65%, var(--surface-muted)) 48%,
+    var(--surface-muted) 72%
+  );
+  background-size: 240% 100%;
+  animation: vertex-shimmer 1.8s var(--ease-in-out) infinite;
+}
+
+/* Indeterminate Precision Progress Bar */
+@keyframes vertex-progress-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.vertex-progress-indeterminate {
+  animation: vertex-progress-slide 1.5s var(--ease-smooth-out) infinite;
+}
+
+/* Architectural subtle grid pattern for empty states & hero accent frames */
+.vertex-dot-grid {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--steel-300) 32%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 20px 20px;
+}
+
+.vertex-midnight-grid {
+  background-image:
+    linear-gradient(rgba(142, 183, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(142, 183, 255, 0.045) 1px, transparent 1px);
+  background-size: 40px 40px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -122,55 +461,57 @@ body {
   }
 }
 
-/* Editorial Precision — ProseMirror / Tiptap v3 OSS Content Studio */
+/* Editorial Precision — ProseMirror / Tiptap Content Studio */
 .vertex-prose .ProseMirror {
   outline: none;
-  min-height: 280px;
+  min-height: 320px;
   color: var(--fg);
-  font-size: 0.9375rem;
-  line-height: 1.7;
+  font-size: 1rem;
+  line-height: 1.74;
+  letter-spacing: -0.004em;
 }
 
 .vertex-prose .ProseMirror p {
-  margin: 0.55rem 0;
+  margin: 0.65rem 0;
 }
 
 .vertex-prose .ProseMirror h1 {
-  font-size: 1.65rem;
+  font-size: 1.75rem;
   font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.25;
-  margin: 1.35rem 0 0.55rem;
+  letter-spacing: -0.025em;
+  line-height: 1.22;
+  margin: 1.5rem 0 0.6rem;
   color: var(--fg);
 }
 
 .vertex-prose .ProseMirror h2 {
-  font-size: 1.275rem;
+  font-size: 1.325rem;
   font-weight: 600;
-  letter-spacing: -0.015em;
-  line-height: 1.3;
-  margin: 1.15rem 0 0.45rem;
+  letter-spacing: -0.018em;
+  line-height: 1.28;
+  margin: 1.3rem 0 0.5rem;
   color: var(--fg);
 }
 
 .vertex-prose .ProseMirror h3 {
-  font-size: 1.05rem;
+  font-size: 1.075rem;
   font-weight: 600;
+  letter-spacing: -0.01em;
   line-height: 1.35;
-  margin: 0.95rem 0 0.35rem;
+  margin: 1.05rem 0 0.35rem;
   color: var(--fg);
 }
 
 .vertex-prose .ProseMirror ul {
   list-style: disc;
   padding-left: 1.4rem;
-  margin: 0.5rem 0;
+  margin: 0.55rem 0;
 }
 
 .vertex-prose .ProseMirror ol {
   list-style: decimal;
   padding-left: 1.4rem;
-  margin: 0.5rem 0;
+  margin: 0.55rem 0;
 }
 
 .vertex-prose .ProseMirror ul[data-type="taskList"] {
@@ -181,8 +522,8 @@ body {
 .vertex-prose .ProseMirror ul[data-type="taskList"] li {
   display: flex;
   align-items: flex-start;
-  gap: 0.5rem;
-  margin: 0.3rem 0;
+  gap: 0.55rem;
+  margin: 0.35rem 0;
 }
 
 .vertex-prose .ProseMirror ul[data-type="taskList"] li > label {
@@ -195,20 +536,20 @@ body {
 }
 
 .vertex-prose .ProseMirror blockquote {
-  border-left: 3px solid var(--action);
-  background: var(--surface-muted);
+  border-left: 2.5px solid var(--action);
+  background: color-mix(in srgb, var(--surface-muted) 65%, transparent);
   border-radius: 0 var(--radius-control) var(--radius-control) 0;
-  padding: 0.5rem 0.9rem;
-  margin: 0.75rem 0;
+  padding: 0.65rem 1.05rem;
+  margin: 0.9rem 0;
   color: var(--fg-secondary);
 }
 
 .vertex-prose .ProseMirror pre {
-  background: var(--surface-muted);
+  background: var(--surface-recessed);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
-  padding: 0.75rem 0.9rem;
-  margin: 0.75rem 0;
+  padding: 0.85rem 1rem;
+  margin: 0.85rem 0;
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   overflow-x: auto;
@@ -217,7 +558,7 @@ body {
 .vertex-prose .ProseMirror code {
   background: var(--surface-muted);
   border-radius: 4px;
-  padding: 0.1rem 0.3rem;
+  padding: 0.12rem 0.35rem;
   font-family: var(--font-mono);
   font-size: 0.85em;
 }
@@ -231,25 +572,25 @@ body {
   background: color-mix(in srgb, #C7C3F7 48%, transparent);
   color: var(--fg);
   border-radius: 3px;
-  padding: 0.05rem 0.2rem;
+  padding: 0.05rem 0.22rem;
 }
 
 .vertex-prose .ProseMirror a {
   color: var(--action);
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-underline-offset: 2.5px;
 }
 
 .vertex-prose .ProseMirror hr {
   border: 0;
   border-top: 1px solid var(--border-subtle);
-  margin: 1.25rem 0;
+  margin: 1.5rem 0;
 }
 
 .vertex-prose .ProseMirror table {
   border-collapse: collapse;
   width: 100%;
-  margin: 0.9rem 0;
+  margin: 1rem 0;
   font-size: 0.875rem;
   table-layout: fixed;
   word-break: break-word;
@@ -266,7 +607,7 @@ body {
 .vertex-prose .ProseMirror th,
 .vertex-prose .ProseMirror td {
   border: 1px solid var(--border-subtle);
-  padding: 0.45rem 0.65rem;
+  padding: 0.5rem 0.7rem;
   vertical-align: top;
   min-width: 80px;
 }
@@ -289,18 +630,25 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  border-radius: 5px;
-  border: 1px solid color-mix(in srgb, var(--action) 45%, var(--border-subtle));
-  background: var(--surface);
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--action) 38%, var(--border-subtle));
+  background: color-mix(in srgb, var(--action) 7%, var(--surface));
   color: #004E9E;
   font-family: var(--font-mono);
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   font-weight: 500;
-  line-height: 1.3;
-  padding: 0.1rem 0.4rem;
+  line-height: 1.35;
+  padding: 0.1rem 0.45rem;
   margin: 0 0.15rem;
   cursor: pointer;
   vertical-align: baseline;
+  box-shadow: 0 1px 2px rgba(0, 102, 204, 0.08);
+  transition: transform var(--duration-quick) var(--ease-smooth-out), border-color var(--duration-quick) var(--ease-smooth-out);
+}
+
+.vertex-prose .vertex-citation-chip:hover {
+  border-color: var(--action);
+  transform: translateY(-0.5px);
 }
 
 [data-theme="dark"] .vertex-prose .vertex-citation-chip {
@@ -313,20 +661,25 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  border-radius: 5px;
-  border: 1px solid var(--border-control);
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
   background: var(--surface-muted);
   color: var(--fg);
   font-size: 0.8rem;
   font-weight: 500;
-  line-height: 1.3;
-  padding: 0.08rem 0.4rem;
+  line-height: 1.35;
+  padding: 0.08rem 0.45rem;
   margin: 0 0.15rem;
   cursor: pointer;
   vertical-align: baseline;
+  transition: border-color var(--duration-quick) var(--ease-smooth-out);
 }
 
-/* Asymmetric Dialog Open/Close Motion (250ms open -> 150ms close) */
+.vertex-prose .vertex-internal-link-chip:hover {
+  border-color: var(--border-strong);
+}
+
+/* Asymmetric Dialog, Dropdown & Tooltip Motion (open 250ms -> close 150ms) */
 @keyframes vertex-overlay-in {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -338,7 +691,7 @@ body {
 @keyframes vertex-dialog-in {
   from {
     opacity: 0;
-    transform: translate(-50%, calc(-50% + 6px)) scale(var(--scale-dialog));
+    transform: translate(-50%, calc(-50% + 8px)) scale(var(--scale-dialog));
   }
   to {
     opacity: 1;
@@ -352,7 +705,27 @@ body {
   }
   to {
     opacity: 0;
-    transform: translate(-50%, calc(-50% + 3px)) scale(0.98);
+    transform: translate(-50%, calc(-50% + 4px)) scale(0.98);
+  }
+}
+@keyframes vertex-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(var(--scale-dropdown));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes vertex-popover-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(2px) scale(0.99);
   }
 }
 
@@ -368,8 +741,54 @@ body {
 .vertex-dialog-content[data-state="closed"] {
   animation: vertex-dialog-out var(--duration-quick) var(--ease-smooth-out) forwards;
 }
+.vertex-popover-content[data-state="open"] {
+  animation: vertex-popover-in var(--duration-fast) var(--ease-smooth-out) forwards;
+}
+.vertex-popover-content[data-state="closed"] {
+  animation: vertex-popover-out var(--duration-quick) var(--ease-smooth-out) forwards;
+}
 
-/* Folha de impressão editorial complementar (fallback complementar ao PDF OSS server-side) */
+/* React Flow Editorial Precision Styling */
+.react-flow__controls {
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: var(--radius-panel) !important;
+  overflow: hidden !important;
+  background: var(--surface) !important;
+  box-shadow: var(--shadow-card) !important;
+}
+
+.react-flow__controls-button {
+  background: var(--surface) !important;
+  border-bottom: 1px solid var(--border-subtle) !important;
+  color: var(--fg-secondary) !important;
+  fill: currentColor !important;
+  width: 30px !important;
+  height: 30px !important;
+  transition: background-color var(--duration-quick) var(--ease-smooth-out), color var(--duration-quick) var(--ease-smooth-out) !important;
+}
+
+.react-flow__controls-button:hover {
+  background: var(--surface-muted) !important;
+  color: var(--fg) !important;
+}
+
+.react-flow__controls-button:last-child {
+  border-bottom: 0 !important;
+}
+
+.react-flow__minimap {
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: var(--radius-panel) !important;
+  background: var(--surface) !important;
+  box-shadow: var(--shadow-card) !important;
+  overflow: hidden !important;
+}
+
+.react-flow__attribution {
+  display: none !important;
+}
+
+/* Editorial Print Stylesheet */
 @media print {
   aside,
   header,

@@ -8,6 +8,14 @@ import { ArrowLeft, Check, Copy, FileText, Layers, Orbit, StickyNote } from "luc
 import type { SourceChunkDTO, SourceDTO } from "@/modules/sources/domain/types";
 import { Button } from "@/design-system/primitives/button";
 import { Badge, EmptyState, Skeleton } from "@/design-system/primitives/states";
+import { SegmentedControl } from "@/design-system/primitives/tabs";
+
+const SOURCE_TYPE_DISPLAY: Record<string, string> = {
+  pdf: "PDF",
+  txt: "TXT",
+  md: "Markdown",
+  pasted_text: "Texto colado",
+};
 
 const PdfCanvasViewer = dynamic(
   () => import("./pdf-canvas-viewer").then((m) => m.PdfCanvasViewer),
@@ -114,42 +122,28 @@ export function SourceReaderView({
                 Fontes
               </Link>
             </Button>
-            <Badge>{source.type.toUpperCase()}</Badge>
-            {source.pageCount ? <Badge>{source.pageCount} pág.</Badge> : null}
+            <Badge>{SOURCE_TYPE_DISPLAY[source.type] ?? source.type.toUpperCase()}</Badge>
+            {source.pageCount ? (
+              <Badge>{source.pageCount === 1 ? "1 pág." : `${source.pageCount} págs.`}</Badge>
+            ) : null}
           </div>
-          <h1 className="truncate text-xl font-semibold tracking-tight text-fg">{source.title}</h1>
+          <h1 className="truncate text-xl font-semibold tracking-[-0.02em] text-fg sm:text-2xl">
+            {source.title}
+          </h1>
         </div>
 
         <div className="flex items-center gap-2">
           {isPdf ? (
-            <div
-              role="tablist"
-              aria-label="Modo de leitura"
-              className="inline-flex rounded-[var(--radius-control)] border border-border-subtle bg-surface-muted p-0.5"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewMode === "pdf"}
-                onClick={() => setViewMode("pdf")}
-                className={`rounded-[var(--radius-control)] px-3 py-1.5 text-xs font-medium ${
-                  viewMode === "pdf" ? "bg-surface text-fg shadow-xs" : "text-fg-secondary"
-                }`}
-              >
-                Visualizar PDF
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewMode === "chunks"}
-                onClick={() => setViewMode("chunks")}
-                className={`rounded-[var(--radius-control)] px-3 py-1.5 text-xs font-medium ${
-                  viewMode === "chunks" ? "bg-surface text-fg shadow-xs" : "text-fg-secondary"
-                }`}
-              >
-                Trechos ({chunks.length})
-              </button>
-            </div>
+            <SegmentedControl
+              ariaLabel="Modo de leitura"
+              layoutId="source-reader-mode"
+              value={viewMode}
+              onChange={setViewMode}
+              options={[
+                { value: "pdf", label: "Visualizar PDF" },
+                { value: "chunks", label: "Trechos", badge: chunks.length },
+              ]}
+            />
           ) : null}
 
           <Button variant="secondary" size="sm" asChild>
@@ -178,12 +172,14 @@ export function SourceReaderView({
       ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Sumário / navegação de trechos */}
-          <aside className="space-y-2 lg:col-span-3">
-            <div className="flex items-center gap-2 text-xs font-medium text-fg-muted">
-              <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Âncoras ({chunks.length} trechos)</span>
+          <aside className="space-y-2.5 lg:col-span-3">
+            <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.12em] text-fg-muted">
+              <Layers className="h-3.5 w-3.5 text-action" aria-hidden="true" />
+              <span>
+                Âncoras ({chunks.length} {chunks.length === 1 ? "trecho" : "trechos"})
+              </span>
             </div>
-            <div className="max-h-[65vh] space-y-1 overflow-y-auto rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-2">
+            <div className="vertex-card max-h-[65vh] space-y-1 overflow-y-auto rounded-[var(--radius-panel)] p-2">
               {chunks.map((c) => {
                 const isTarget = c.id === initialChunkId;
                 return (
@@ -221,10 +217,10 @@ export function SourceReaderView({
                 <article
                   key={chunk.id}
                   id={`chunk-${chunk.id}`}
-                  className={`rounded-[var(--radius-panel)] border bg-surface p-5 transition-colors ${
+                  className={`vertex-card rounded-[var(--radius-panel)] p-6 transition-all ${
                     highlighted
-                      ? "border-action ring-2 ring-action/25"
-                      : "border-border-subtle"
+                      ? "border-action ring-2 ring-action/20"
+                      : ""
                   }`}
                 >
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-2">

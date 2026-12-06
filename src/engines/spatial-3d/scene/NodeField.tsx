@@ -68,8 +68,29 @@ export function NodeField({
       new THREE.MeshBasicMaterial({
         color: new THREE.Color("#8EB7FF"),
         transparent: true,
-        opacity: 0.72,
-        side: THREE.DoubleSide,
+        opacity: 0.78,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    [],
+  );
+  const secondaryHaloMaterial = React.useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color("#F3E4EC"),
+        transparent: true,
+        opacity: 0.48,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    [],
+  );
+  const heroCoreMaterial = React.useMemo(
+    () =>
+      new THREE.MeshBasicMaterial({
+        color: new THREE.Color("#E5EEFF"),
+        transparent: true,
+        opacity: 0.86,
         depthWrite: false,
         toneMapped: false,
       }),
@@ -85,8 +106,10 @@ export function NodeField({
       }
       heroMaterial.dispose();
       haloMaterial.dispose();
+      secondaryHaloMaterial.dispose();
+      heroCoreMaterial.dispose();
     };
-  }, [geometries, materialsByKind, heroMaterial, haloMaterial]);
+  }, [geometries, materialsByKind, heroMaterial, haloMaterial, secondaryHaloMaterial, heroCoreMaterial]);
 
   const batches = React.useMemo<KindBatch[]>(() => {
     const grouped: Record<GraphNodeKind, GraphNodeDTO[]> = {
@@ -114,6 +137,8 @@ export function NodeField({
 
   const heroGroupRef = React.useRef<THREE.Group | null>(null);
   const heroRingRef = React.useRef<THREE.Mesh | null>(null);
+  const heroSecondaryRingRef = React.useRef<THREE.Mesh | null>(null);
+  const heroCoreRef = React.useRef<THREE.Mesh | null>(null);
 
   // Rastreia pointerDown para distinguir tap/clique de drag de órbita
   const pointerDownRef = React.useRef<{ x: number; y: number; t: number; nodeId: string } | null>(
@@ -230,6 +255,16 @@ export function NodeField({
       heroRingRef.current.rotation.z = -elapsed * 0.42;
       heroRingRef.current.rotation.x = Math.PI * 0.38 + Math.sin(elapsed * 0.6) * 0.08;
     }
+
+    if (heroSecondaryRingRef.current && !reducedMotion) {
+      heroSecondaryRingRef.current.rotation.z = elapsed * 0.28;
+      heroSecondaryRingRef.current.rotation.y = elapsed * 0.24;
+    }
+
+    if (heroCoreRef.current && !reducedMotion) {
+      heroCoreRef.current.rotation.y = -elapsed * 0.72;
+      heroCoreRef.current.rotation.x = elapsed * 0.45;
+    }
   });
 
   const handlePointerDown = (batch: KindBatch, event: ThreeEvent<PointerEvent>) => {
@@ -309,10 +344,21 @@ export function NodeField({
         >
           <mesh geometry={geometries[selectedNode.kind]} material={heroMaterial} />
           <mesh
+            ref={heroCoreRef}
+            geometry={geometries.focusCore}
+            material={heroCoreMaterial}
+          />
+          <mesh
             ref={heroRingRef}
             geometry={geometries.focusHalo}
             material={haloMaterial}
             rotation={[Math.PI * 0.38, 0, 0]}
+          />
+          <mesh
+            ref={heroSecondaryRingRef}
+            geometry={geometries.focusHaloSecondary}
+            material={secondaryHaloMaterial}
+            rotation={[Math.PI * 0.64, Math.PI * 0.22, 0]}
           />
         </group>
       ) : null}

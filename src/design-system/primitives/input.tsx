@@ -1,17 +1,21 @@
 import * as React from "react";
+import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
 
-export type InputProps = React.InputHTMLAttributes<HTMLInputElement>;
+export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
+  invalid?: boolean;
+}
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ className, ...props }, ref) => {
+  ({ className, invalid = false, ...props }, ref) => {
     return (
       <input
         ref={ref}
+        aria-invalid={invalid || undefined}
         className={cn(
-          "flex h-10 w-full rounded-[var(--radius-control)] border border-border-control bg-surface px-3 text-sm text-fg",
-          "placeholder:text-fg-muted transition-colors duration-150",
-          "hover:border-fg-secondary focus-visible:border-focus focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus",
+          "vertex-field flex h-10 w-full rounded-[var(--radius-control)] px-3.5 text-sm text-fg",
+          "placeholder:text-fg-muted/85",
+          invalid && "border-danger focus-visible:border-danger",
           "disabled:cursor-not-allowed disabled:opacity-50",
           className,
         )}
@@ -23,17 +27,20 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
 
 Input.displayName = "Input";
 
-export type TextareaProps = React.TextareaHTMLAttributes<HTMLTextAreaElement>;
+export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
+  invalid?: boolean;
+}
 
 export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
-  ({ className, ...props }, ref) => {
+  ({ className, invalid = false, ...props }, ref) => {
     return (
       <textarea
         ref={ref}
+        aria-invalid={invalid || undefined}
         className={cn(
-          "flex min-h-[88px] w-full rounded-[var(--radius-control)] border border-border-control bg-surface px-3 py-2 text-sm text-fg",
-          "placeholder:text-fg-muted transition-colors duration-150",
-          "hover:border-fg-secondary focus-visible:border-focus focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus",
+          "vertex-field flex min-h-[92px] w-full rounded-[var(--radius-control)] px-3.5 py-2.5 text-sm leading-relaxed text-fg",
+          "placeholder:text-fg-muted/85",
+          invalid && "border-danger focus-visible:border-danger",
           "disabled:cursor-not-allowed disabled:opacity-50",
           className,
         )}
@@ -44,3 +51,35 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
 );
 
 Textarea.displayName = "Textarea";
+
+export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
+  invalid?: boolean;
+}
+
+export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
+  ({ className, children, invalid = false, ...props }, ref) => {
+    return (
+      <div className="relative inline-flex w-full items-center">
+        <select
+          ref={ref}
+          aria-invalid={invalid || undefined}
+          className={cn(
+            "vertex-field h-10 w-full appearance-none rounded-[var(--radius-control)] pr-9 pl-3.5 text-sm text-fg",
+            "cursor-pointer disabled:cursor-not-allowed disabled:opacity-50",
+            invalid && "border-danger focus-visible:border-danger",
+            className,
+          )}
+          {...props}
+        >
+          {children}
+        </select>
+        <ChevronDown
+          className="pointer-events-none absolute right-2.5 h-4 w-4 text-fg-muted"
+          aria-hidden="true"
+        />
+      </div>
+    );
+  },
+);
+
+Select.displayName = "Select";

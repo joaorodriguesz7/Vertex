@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { NODE_KIND_LABELS, type GraphNodeDTO } from "@/modules/graph/domain/types";
+import { NODE_KIND_COLORS } from "../materials/node-materials";
 import type { SemanticZoomTier } from "../types";
 
 export interface OverlayLabelItem {
@@ -39,6 +40,8 @@ export function SpatialLabelsOverlay({
     >
       {items.map((item) => {
         const isCluster = item.kind === "cluster";
+        const dotColor =
+          item.kind === "cluster" ? "#8EB7FF" : NODE_KIND_COLORS[item.kind];
         return (
           <button
             key={item.id}
@@ -54,19 +57,27 @@ export function SpatialLabelsOverlay({
             style={{ opacity: 0, willChange: "transform, opacity" }}
             className={
               isCluster
-                ? "absolute top-0 left-0 rounded-[var(--radius-control)] border border-[#6F89AF]/55 bg-[#0F172A]/85 px-2.5 py-1 text-left text-[11px] font-medium tracking-wide text-[#F1F5F9] shadow-sm backdrop-blur-xs transition-colors hover:border-[#8EB7FF] hover:text-white focus-visible:opacity-100"
+                ? "absolute top-0 left-0 rounded-full border border-[#4D6485]/60 bg-[#0B1325]/78 px-3 py-1 text-left text-[11px] font-medium tracking-[0.01em] text-[#EEF4FF] shadow-[0_6px_18px_rgba(2,6,23,0.45),inset_0_1px_0_rgba(255,255,255,0.08)] backdrop-blur-md transition-colors hover:border-[#8EB7FF] hover:text-white focus-visible:opacity-100"
                 : item.isSelected || item.isPath
-                  ? "absolute top-0 left-0 max-w-[220px] rounded-[var(--radius-control)] border border-[#8EB7FF]/85 bg-[#14233A]/92 px-2.5 py-1 text-left text-xs font-medium text-[#F5F5F7] shadow-md backdrop-blur-xs focus-visible:opacity-100"
-                  : "absolute top-0 left-0 max-w-[180px] rounded-[var(--radius-control)] border border-[#3D4E68]/75 bg-[#0F172A]/80 px-2 py-0.5 text-left text-[11px] text-[#C8D0DB] backdrop-blur-xs transition-colors hover:border-[#8EB7FF]/75 hover:text-white focus-visible:opacity-100"
+                  ? "absolute top-0 left-0 max-w-[230px] rounded-[8px] border border-[#8EB7FF]/85 bg-[#12213B]/92 px-2.5 py-1 text-left text-xs font-medium text-[#F5F5F7] shadow-[0_8px_24px_rgba(2,6,23,0.6),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-md focus-visible:opacity-100"
+                  : "absolute top-0 left-0 max-w-[186px] rounded-[7px] border border-[#324562]/70 bg-[#0B1325]/76 px-2.5 py-0.5 text-left text-[11px] text-[#D7E1EE] shadow-[0_4px_14px_rgba(2,6,23,0.4)] backdrop-blur-sm transition-colors hover:border-[#8EB7FF]/75 hover:text-white focus-visible:opacity-100"
             }
           >
-            <span className="block truncate">{item.text}</span>
-            {item.subtitle ? (
-              <span className="block truncate font-mono text-[9.5px] text-[#A8B9D3]">
-                {item.subtitle}
-              </span>
-            ) : item.kind !== "cluster" && item.isSelected ? (
-              <span className="block font-mono text-[9.5px] text-[#8EB7FF]">
+            <span className="flex items-center gap-1.5">
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 shrink-0 rounded-full"
+                style={{ backgroundColor: dotColor }}
+              />
+              <span className="truncate">{item.text}</span>
+              {isCluster && item.subtitle ? (
+                <span className="shrink-0 font-mono text-[9.5px] text-[#9BB0CE]">
+                  · {item.subtitle}
+                </span>
+              ) : null}
+            </span>
+            {item.kind !== "cluster" && item.isSelected ? (
+              <span className="mt-0.5 block pl-3 font-mono text-[9.5px] text-[#8EB7FF]">
                 {NODE_KIND_LABELS[item.kind]}
               </span>
             ) : null}

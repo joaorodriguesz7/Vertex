@@ -22,9 +22,10 @@ import {
 import type { SourceDTO } from "@/modules/sources/domain/types";
 import type { SourceStatus, SourceType } from "@/server/db/schema";
 import { Button } from "@/design-system/primitives/button";
-import { Input, Textarea } from "@/design-system/primitives/input";
+import { Input, Select, Textarea } from "@/design-system/primitives/input";
 import { Dialog, DialogContent } from "@/design-system/primitives/dialog";
 import { Badge, EmptyState, ErrorBanner, Skeleton } from "@/design-system/primitives/states";
+import { ProgressBar } from "@/design-system/primitives/progress";
 
 interface SourcesViewProps {
   workspaceId: string;
@@ -277,28 +278,32 @@ export function SourcesView({ workspaceId, canWrite, initialSources }: SourcesVi
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-col justify-between gap-4 border-b border-border-subtle pb-5 sm:flex-row sm:items-end">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-fg">Vertex Sources</h1>
+      <div className="flex flex-col justify-between gap-4 border-b border-border-subtle pb-6 sm:flex-row sm:items-end">
+        <div className="space-y-1.5">
+          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-action">
+            Biblioteca privada
+          </p>
+          <h1 className="text-2xl font-semibold tracking-[-0.025em] text-fg sm:text-[28px]">
+            Vertex Sources
+          </h1>
           <p className="text-sm text-fg-secondary">
-            Biblioteca privada de pesquisa: PDF textual, Markdown, TXT e texto colado com trechos
-            rastreáveis.
+            PDF textual, Markdown, TXT e texto colado com extração rastreável e leitor ancorado.
           </p>
         </div>
 
         {canWrite ? (
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" size="sm" onClick={() => setPasteOpen(true)}>
-              <ClipboardPaste className="h-4 w-4" aria-hidden="true" />
+              <ClipboardPaste className="h-3.5 w-3.5" aria-hidden="true" />
               Colar texto
             </Button>
             <Button
               variant="primary"
               size="sm"
-              disabled={Boolean(uploadingName)}
+              loading={Boolean(uploadingName)}
               onClick={() => fileInputRef.current?.click()}
             >
-              <Upload className="h-4 w-4" aria-hidden="true" />
+              {!uploadingName ? <Upload className="h-3.5 w-3.5" aria-hidden="true" /> : null}
               {uploadingName ? "Enviando..." : "Importar arquivo"}
             </Button>
             <input
@@ -316,7 +321,7 @@ export function SourcesView({ workspaceId, canWrite, initialSources }: SourcesVi
         ) : null}
       </div>
 
-      {/* Área de drag and drop acessível */}
+      {/* Área arquitetural de ingestão por drag and drop */}
       {canWrite ? (
         <div
           onDragOver={(e) => {
@@ -330,29 +335,38 @@ export function SourcesView({ workspaceId, canWrite, initialSources }: SourcesVi
             const file = e.dataTransfer.files?.[0];
             if (file) void handleFileUpload(file);
           }}
-          className={`flex flex-col items-start justify-between gap-3 rounded-[var(--radius-panel)] border border-dashed p-4 transition-colors sm:flex-row sm:items-center ${
-            dragActive ? "border-action bg-surface-muted" : "border-border-control bg-surface"
+          className={`vertex-card relative overflow-hidden rounded-[var(--radius-panel)] border-dashed p-4 transition-all duration-[var(--duration-quick)] ${
+            dragActive
+              ? "border-action bg-action/[0.05] shadow-[var(--shadow-card-hover)]"
+              : "border-border-control/50 bg-surface/85"
           }`}
         >
-          <div className="flex items-start gap-3">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
-            <div className="space-y-0.5 text-xs text-fg-secondary">
-              <p className="font-medium text-fg">
-                Arraste um PDF textual, TXT ou Markdown aqui (máx. 25 MB / 100 páginas por fonte)
-              </p>
-              <p>
-                Armazenamento privado com validação de assinatura binária (magic bytes). Sem
-                varredura antivírus no servidor neste plano gratuito — envie apenas materiais
-                confiáveis.
-              </p>
+          <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-border-subtle bg-success/10 text-success">
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div className="space-y-0.5 text-xs text-fg-secondary">
+                <p className="font-medium text-fg">
+                  Arraste um PDF textual, TXT ou Markdown aqui (máx. 25 MB · 100 páginas por fonte)
+                </p>
+                <p className="leading-relaxed">
+                  Armazenamento privado com validação de assinatura binária (magic bytes). Sem
+                  varredura antivírus no servidor neste plano gratuito — envie apenas materiais
+                  confiáveis.
+                </p>
+              </div>
             </div>
+            {uploadingName ? (
+              <div role="status" className="w-full space-y-1.5 sm:w-52">
+                <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-action">
+                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                  Processando {uploadingName}
+                </span>
+                <ProgressBar indeterminate label={`Processando ${uploadingName}`} />
+              </div>
+            ) : null}
           </div>
-          {uploadingName ? (
-            <span role="status" className="inline-flex items-center gap-2 text-xs text-action">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              Processando {uploadingName}
-            </span>
-          ) : null}
         </div>
       ) : null}
 
@@ -375,32 +389,34 @@ export function SourcesView({ workspaceId, canWrite, initialSources }: SourcesVi
             className="pl-9"
           />
         </div>
-        <div className="flex flex-wrap gap-2">
-          <select
-            aria-label="Filtrar por formato"
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            className="h-10 rounded-[var(--radius-control)] border border-border-control bg-surface px-3 text-sm text-fg"
-          >
-            <option value="">Todos os formatos</option>
-            <option value="pdf">PDF</option>
-            <option value="md">Markdown</option>
-            <option value="txt">TXT</option>
-            <option value="pasted_text">Texto colado</option>
-          </select>
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+          <div className="sm:w-44">
+            <Select
+              aria-label="Filtrar por formato"
+              value={typeFilter}
+              onChange={(e) => setTypeFilter(e.target.value)}
+            >
+              <option value="">Todos os formatos</option>
+              <option value="pdf">PDF</option>
+              <option value="md">Markdown</option>
+              <option value="txt">TXT</option>
+              <option value="pasted_text">Texto colado</option>
+            </Select>
+          </div>
 
-          <select
-            aria-label="Filtrar por estado"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-10 rounded-[var(--radius-control)] border border-border-control bg-surface px-3 text-sm text-fg"
-          >
-            <option value="">Todos os estados</option>
-            <option value="ready">Prontas</option>
-            <option value="processing">Em processamento</option>
-            <option value="needs_ocr">Sem texto (OCR)</option>
-            <option value="failed">Com falha</option>
-          </select>
+          <div className="sm:w-44">
+            <Select
+              aria-label="Filtrar por estado"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+            >
+              <option value="">Todos os estados</option>
+              <option value="ready">Prontas</option>
+              <option value="processing">Em processamento</option>
+              <option value="needs_ocr">Sem texto (OCR)</option>
+              <option value="failed">Com falha</option>
+            </Select>
+          </div>
         </div>
       </div>
 
@@ -437,7 +453,7 @@ export function SourcesView({ workspaceId, canWrite, initialSources }: SourcesVi
           }
         />
       ) : (
-        <div className="divide-y divide-border-subtle overflow-hidden rounded-[var(--radius-panel)] border border-border-subtle bg-surface">
+        <div className="vertex-card divide-y divide-border-subtle overflow-hidden rounded-[var(--radius-panel)]">
           {list.map((item) => {
             const meta = STATUS_META[item.status];
             const inProgress = isProcessingStatus(item.status);
@@ -448,14 +464,16 @@ export function SourcesView({ workspaceId, canWrite, initialSources }: SourcesVi
             return (
               <article
                 key={item.id}
-                className="flex flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center"
+                className="group flex flex-col justify-between gap-4 px-5 py-4 transition-colors hover:bg-surface-muted/40 sm:flex-row sm:items-center"
               >
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <FileText className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden="true" />
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-border-subtle bg-surface-muted/80 text-fg-muted transition-colors group-hover:text-action">
+                      <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                    </span>
                     <Link
                       href={`/w/${workspaceId}/sources/${item.id}`}
-                      className="truncate text-sm font-semibold text-fg hover:text-action hover:underline"
+                      className="truncate text-sm font-semibold tracking-[-0.01em] text-fg transition-colors hover:text-action"
                     >
                       {item.title}
                     </Link>
@@ -472,35 +490,28 @@ export function SourcesView({ workspaceId, canWrite, initialSources }: SourcesVi
                     </Badge>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-fg-muted">
+                  <div className="flex flex-wrap items-center gap-3 pl-9 font-mono text-[11px] text-fg-muted">
                     <span>{formatBytes(item.sizeBytes)}</span>
-                    {item.pageCount ? <span>{item.pageCount} pág.</span> : null}
+                    {item.pageCount ? (
+                      <span>{item.pageCount === 1 ? "1 pág." : `${item.pageCount} págs.`}</span>
+                    ) : null}
                     <span>{new Date(item.updatedAt).toLocaleDateString("pt-BR")}</span>
                   </div>
 
                   {item.sanitizedError ? (
-                    <p className="text-xs text-danger">{item.sanitizedError}</p>
+                    <p className="pl-9 text-xs text-danger">{item.sanitizedError}</p>
                   ) : item.status === "pending_upload" ? (
-                    <p className="text-xs text-fg-muted">
+                    <p className="pl-9 text-xs text-fg-muted">
                       Envio interrompido antes da conclusão. Exclua este registro e importe o arquivo novamente.
                     </p>
                   ) : null}
 
                   {inProgress ? (
-                    <div className="max-w-xs space-y-1 pt-1">
-                      <div
-                        role="progressbar"
-                        aria-valuenow={progressPct}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-label={`Progresso de processamento de ${item.title}`}
-                        className="h-1.5 w-full overflow-hidden rounded-full bg-surface-muted"
-                      >
-                        <div
-                          className="h-full bg-action transition-all"
-                          style={{ width: `${progressPct}%` }}
-                        />
-                      </div>
+                    <div className="max-w-xs space-y-1.5 pt-1 pl-9">
+                      <ProgressBar
+                        value={progressPct}
+                        label={`Progresso de processamento de ${item.title}`}
+                      />
                       <p className="font-mono text-[11px] text-fg-muted">
                         Etapa: {item.latestJob?.stage ?? "fila"} ({progressPct}%)
                       </p>

@@ -1,3 +1,5 @@
+import { Skeleton } from "@/design-system/primitives/states";
+
 export default function WorkspaceModuleLoading() {
   return (
     <div
@@ -6,14 +8,14 @@ export default function WorkspaceModuleLoading() {
       aria-label="Carregando módulo do workspace"
     >
       <div className="flex flex-col justify-between gap-3 border-b border-border-subtle pb-5 sm:flex-row sm:items-end">
-        <div className="space-y-2">
-          <div className="h-4 w-28 animate-pulse rounded bg-surface-muted" />
-          <div className="h-7 w-56 animate-pulse rounded bg-surface-muted" />
-          <div className="h-4 w-96 max-w-full animate-pulse rounded bg-surface-muted/70" />
+        <div className="space-y-2.5">
+          <Skeleton className="h-3.5 w-28" />
+          <Skeleton className="h-7 w-60" />
+          <Skeleton className="h-4 w-96 max-w-full" />
         </div>
         <div className="flex gap-2">
-          <div className="h-9 w-28 animate-pulse rounded-[var(--radius-control)] bg-surface-muted" />
-          <div className="h-9 w-28 animate-pulse rounded-[var(--radius-control)] bg-surface-muted" />
+          <Skeleton className="h-9 w-28" />
+          <Skeleton className="h-9 w-28" />
         </div>
       </div>
 
@@ -21,8 +23,12 @@ export default function WorkspaceModuleLoading() {
         {[0, 1, 2].map((idx) => (
           <div
             key={idx}
-            className="h-40 animate-pulse rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-5"
-          />
+            className="vertex-card space-y-3 rounded-[var(--radius-panel)] p-5"
+          >
+            <Skeleton className="h-5 w-32" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-2/3" />
+          </div>
         ))}
       </div>
     </div>

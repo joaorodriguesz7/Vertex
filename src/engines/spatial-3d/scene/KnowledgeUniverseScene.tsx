@@ -106,8 +106,9 @@ export function KnowledgeUniverseScene({
     return [layout.positions[idx * 3]!, layout.positions[idx * 3 + 1]!, layout.positions[idx * 3 + 2]!];
   }, [selectedNodeId, layout]);
 
-  // Solicita re-render sob demanda quando estado discreto muda
+  // Solicita re-render sob demanda quando estado discreto muda e força flush de telemetria em transições de câmera/seleção
   React.useEffect(() => {
+    lastTelemetryEmitRef.current = 0;
     invalidate();
   }, [
     invalidate,
@@ -115,6 +116,7 @@ export function KnowledgeUniverseScene({
     selectedNodeId,
     hoveredNodeId,
     cameraState,
+    zoomTier,
     mode,
     showProposed,
     effectiveProfile.id,

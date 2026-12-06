@@ -206,12 +206,18 @@ export function CanvasWorkspaceView({
               return (
                 <div
                   key={item.id}
-                  className={`flex shrink-0 items-center justify-between gap-1.5 rounded-[var(--radius-control)] border px-2.5 py-2 text-xs transition-colors ${
+                  className={`relative flex shrink-0 items-center justify-between gap-1.5 rounded-[var(--radius-control)] border px-2.5 py-2 text-xs transition-all duration-[var(--duration-quick)] ${
                     active
-                      ? "border-action/50 bg-surface-muted font-medium text-fg"
+                      ? "border-action/40 bg-surface-muted/90 font-medium text-fg shadow-[var(--shadow-subtle)]"
                       : "border-transparent text-fg-secondary hover:border-border-subtle hover:bg-surface-muted/50"
                   }`}
                 >
+                  {active ? (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-2 bottom-2 left-0 w-[2.5px] rounded-r-full bg-action"
+                    />
+                  ) : null}
                   <button
                     type="button"
                     onClick={() => void selectCanvas(item.id)}
@@ -219,7 +225,8 @@ export function CanvasWorkspaceView({
                   >
                     <span className="block truncate">{item.title}</span>
                     <span className="block font-mono text-[10px] text-fg-muted">
-                      {item.elementCount} card(s) · {item.edgeCount} conex.
+                      {item.elementCount} {item.elementCount === 1 ? "card" : "cards"} ·{" "}
+                      {item.edgeCount} {item.edgeCount === 1 ? "conexão" : "conexões"}
                     </span>
                   </button>
                   {canWrite ? (

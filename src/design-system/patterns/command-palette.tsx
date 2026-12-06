@@ -4,6 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
+  ArrowRight,
   BookOpen,
   FileText,
   FolderKanban,
@@ -18,7 +19,7 @@ import {
   Sun,
 } from "lucide-react";
 import { Dialog, DialogContent } from "@/design-system/primitives/dialog";
-import { Input } from "@/design-system/primitives/input";
+import { Kbd } from "@/design-system/primitives/surface";
 import type { LinkableWorkspaceResourcesDTO } from "@/modules/content-studio/application/content-sync";
 import { useShellStore } from "./shell-store";
 
@@ -193,7 +194,7 @@ export function CommandPalette({ workspaceId }: { workspaceId?: string }) {
         resourceItems.push({
           id: `src-${s.id}`,
           label: s.title,
-          subtitle: s.type.toUpperCase(),
+          subtitle: s.type === "pasted_text" ? "Texto colado" : s.type.toUpperCase(),
           group: "Fontes",
           keywords: `fonte source ${s.type} ${s.title}`,
           icon: <BookOpen className="h-4 w-4 text-action" aria-hidden="true" />,
@@ -267,13 +268,17 @@ export function CommandPalette({ workspaceId }: { workspaceId?: string }) {
       event.preventDefault();
       const next = (safeActiveIndex + 1) % filtered.length;
       setActiveIndex(next);
-      const optionEl = listRef.current?.children[next] as HTMLElement | undefined;
+      const optionEl = listRef.current?.querySelectorAll('[role="option"]')[next] as
+        | HTMLElement
+        | undefined;
       optionEl?.scrollIntoView({ block: "nearest" });
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
       const next = (safeActiveIndex - 1 + filtered.length) % filtered.length;
       setActiveIndex(next);
-      const optionEl = listRef.current?.children[next] as HTMLElement | undefined;
+      const optionEl = listRef.current?.querySelectorAll('[role="option"]')[next] as
+        | HTMLElement
+        | undefined;
       optionEl?.scrollIntoView({ block: "nearest" });
     } else if (event.key === "Enter") {
       event.preventDefault();
@@ -299,17 +304,15 @@ export function CommandPalette({ workspaceId }: { workspaceId?: string }) {
       }}
     >
       <DialogContent
-        title="Paleta de comandos e busca global"
-        description="Use as setas ↑↓ e Enter para abrir módulos ou recursos reais do workspace."
-        className="max-w-xl p-4"
+        title="Paleta de comandos"
+        description="Navegue por módulos ou abra fontes, notas, documentos e quadros do workspace."
+        flush
+        className="max-w-xl"
       >
-        <div className="space-y-3">
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-muted"
-              aria-hidden="true"
-            />
-            <Input
+        <div className="border-t border-border-subtle">
+          <div className="relative flex items-center border-b border-border-subtle bg-surface-recessed/45 px-4">
+            <Search className="h-4 w-4 shrink-0 text-fg-muted" aria-hidden="true" />
+            <input
               autoFocus
               role="combobox"
               aria-expanded="true"
@@ -324,13 +327,16 @@ export function CommandPalette({ workspaceId }: { workspaceId?: string }) {
               onKeyDown={handleInputKeyDown}
               placeholder="Buscar módulo, fonte, nota, documento ou canvas..."
               aria-label="Buscar comando ou recurso do workspace"
-              className="pl-9"
+              className="h-12 w-full bg-transparent px-3 text-sm text-fg placeholder:text-fg-muted focus:outline-none"
             />
+            {resourcesQuery.isFetching ? (
+              <span className="shrink-0 font-mono text-[10.5px] text-fg-muted">Sincronizando…</span>
+            ) : null}
           </div>
 
-          <div className="max-h-72 overflow-y-auto rounded-[var(--radius-control)] border border-border-subtle">
+          <div className="max-h-80 overflow-y-auto p-2">
             {filtered.length === 0 ? (
-              <p className="p-4 text-sm text-fg-muted">
+              <p className="px-3 py-8 text-center text-sm text-fg-muted">
                 Nenhum comando ou recurso encontrado para &ldquo;{query}&rdquo;.
               </p>
             ) : (
@@ -339,45 +345,85 @@ export function CommandPalette({ workspaceId }: { workspaceId?: string }) {
                 id="vertex-command-listbox"
                 role="listbox"
                 aria-label="Comandos e recursos disponíveis"
-                className="divide-y divide-border-subtle"
+                className="space-y-0.5"
               >
                 {filtered.map((item, idx) => {
                   const isActive = idx === safeActiveIndex;
+                  const showGroupHeader = idx === 0 || filtered[idx - 1]?.group !== item.group;
                   return (
-                    <li
-                      key={item.id}
-                      id={`cmd-opt-${item.id}`}
-                      role="option"
-                      aria-selected={isActive}
-                    >
-                      <button
-                        type="button"
-                        onMouseEnter={() => setActiveIndex(idx)}
-                        onClick={item.run}
-                        className={`flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left text-sm transition-colors ${
-                          isActive
-                            ? "bg-surface-muted font-medium text-fg"
-                            : "text-fg hover:bg-surface-muted/70"
-                        }`}
-                      >
-                        <span className="flex min-w-0 items-center gap-2.5">
-                          <span className="shrink-0 text-fg-muted">{item.icon}</span>
-                          <span className="truncate">{item.label}</span>
-                        </span>
-                        <span className="shrink-0 font-mono text-[11px] text-fg-muted">
+                    <React.Fragment key={item.id}>
+                      {showGroupHeader ? (
+                        <li
+                          role="presentation"
+                          className="px-2.5 pt-2.5 pb-1 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-fg-muted first:pt-1"
+                        >
                           {item.group}
-                        </span>
-                      </button>
-                    </li>
+                        </li>
+                      ) : null}
+                      <li
+                        id={`cmd-opt-${item.id}`}
+                        role="option"
+                        aria-selected={isActive}
+                      >
+                        <button
+                          type="button"
+                          onMouseEnter={() => setActiveIndex(idx)}
+                          onClick={item.run}
+                          className={`relative flex w-full items-center justify-between gap-3 rounded-[var(--radius-control)] px-3 py-2 text-left text-sm transition-colors duration-[var(--duration-quick)] ${
+                            isActive
+                              ? "bg-surface-muted font-medium text-fg shadow-[inset_0_1px_0_var(--border-specular)]"
+                              : "text-fg-secondary hover:bg-surface-muted/60 hover:text-fg"
+                          }`}
+                        >
+                          {isActive ? (
+                            <span
+                              aria-hidden="true"
+                              className="absolute top-1.5 bottom-1.5 left-0.5 w-[2.5px] rounded-full bg-action"
+                            />
+                          ) : null}
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <span className={isActive ? "shrink-0 text-action" : "shrink-0 text-fg-muted"}>
+                              {item.icon}
+                            </span>
+                            <span className="truncate">{item.label}</span>
+                            {item.subtitle ? (
+                              <span className="shrink-0 rounded bg-surface px-1.5 py-0.5 font-mono text-[10px] text-fg-muted">
+                                {item.subtitle}
+                              </span>
+                            ) : null}
+                          </span>
+                          <span className="flex shrink-0 items-center gap-2">
+                            <span className="font-mono text-[10.5px] text-fg-muted">{item.group}</span>
+                            {isActive ? (
+                              <ArrowRight className="h-3.5 w-3.5 text-action" aria-hidden="true" />
+                            ) : null}
+                          </span>
+                        </button>
+                      </li>
+                    </React.Fragment>
                   );
                 })}
               </ul>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10.5px] text-fg-muted">
-            <span>↑↓ navegar · Enter abrir · Esc fechar</span>
-            {resourcesQuery.isFetching ? <span>Atualizando recursos…</span> : null}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle bg-surface-recessed/50 px-4 py-2.5 text-[11px] text-fg-muted">
+            <div className="flex items-center gap-3">
+              <span className="inline-flex items-center gap-1">
+                <Kbd>↑</Kbd>
+                <Kbd>↓</Kbd>
+                <span>navegar</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Kbd>↵</Kbd>
+                <span>abrir</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Kbd>Esc</Kbd>
+                <span>fechar</span>
+              </span>
+            </div>
+            <span className="font-mono text-[10.5px]">VERTEX · Busca global</span>
           </div>
         </div>
       </DialogContent>

@@ -108,20 +108,30 @@ function ResourceCardNode({ data, selected }: NodeProps<Node<ResourceNodeData>>)
           ? FileText
           : Orbit;
 
+  const kindTopAccent =
+    kind === "source"
+      ? "bg-[#0066CC] dark:bg-[#8EB7FF]"
+      : kind === "note"
+        ? "bg-[#176B46] dark:bg-[#80D6AA]"
+        : kind === "document"
+          ? "bg-[#526B8D] dark:bg-[#F3E4EC]"
+          : "bg-[#6D5CE7] dark:bg-[#C7C3F7]";
+
   return (
     <div
-      className={`w-[248px] rounded-[var(--radius-panel)] border bg-surface p-3 shadow-[var(--shadow-subtle)] transition-colors ${
+      className={`vertex-card relative w-[256px] overflow-hidden rounded-[var(--radius-panel)] p-3.5 pt-4 transition-all duration-[var(--duration-quick)] ${
         data.resourceDeleted
           ? "border-danger/60"
           : selected
-            ? "border-action ring-2 ring-action/25"
-            : "border-border-control/70"
+            ? "border-action ring-2 ring-action/25 shadow-[var(--shadow-card-hover)]"
+            : ""
       }`}
     >
+      <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-[3px] ${kindTopAccent}`} />
       <Handle
         type="target"
         position={Position.Left}
-        className="!h-2.5 !w-2.5 !border-2 !border-surface !bg-action"
+        className="!h-3 !w-3 !border-2 !border-surface !bg-action !shadow-xs"
       />
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-fg-muted">
@@ -725,7 +735,7 @@ function CanvasFlowSurfaceInner({
   return (
     <div className="relative flex h-full w-full flex-col">
       {/* Barra superior do Canvas */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-surface px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-surface/92 px-3.5 py-2 backdrop-blur-md">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-initial">
           <Input
             value={title}

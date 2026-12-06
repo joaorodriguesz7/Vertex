@@ -49,6 +49,60 @@ export function AtmosphereRig({
   const coneGeometry = React.useMemo(() => new THREE.ConeGeometry(5.2, 16, 28, 1, true), []);
   const coneMaterial = React.useMemo(() => createFocusConeMaterial(), []);
 
+  // Subtle architectural equatorial compass rings grounding 3D depth perception
+  const compassGeometry = React.useMemo(() => {
+    const outerRadius = Math.max(22, boundingRadius * 1.15);
+    const ringRadii = [outerRadius * 0.42, outerRadius * 0.72, outerRadius];
+    const segments = 96;
+    const pts: number[] = [];
+
+    for (const r of ringRadii) {
+      for (let i = 0; i < segments; i += 1) {
+        const a0 = (i / segments) * Math.PI * 2;
+        const a1 = ((i + 1) / segments) * Math.PI * 2;
+        pts.push(
+          Math.cos(a0) * r,
+          0,
+          Math.sin(a0) * r,
+          Math.cos(a1) * r,
+          0,
+          Math.sin(a1) * r,
+        );
+      }
+    }
+
+    // 4 cardinal hairline axes
+    pts.push(
+      -outerRadius,
+      0,
+      0,
+      outerRadius,
+      0,
+      0,
+      0,
+      0,
+      -outerRadius,
+      0,
+      0,
+      outerRadius,
+    );
+
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+    return g;
+  }, [boundingRadius]);
+
+  const compassMaterial = React.useMemo(
+    () =>
+      new THREE.LineBasicMaterial({
+        color: new THREE.Color("#6F89AF"),
+        transparent: true,
+        opacity: 0.11,
+        depthWrite: false,
+      }),
+    [],
+  );
+
   const particlesPointsRef = React.useRef<THREE.Points | null>(null);
 
   const particleCount = reducedMotion
@@ -90,9 +144,16 @@ export function AtmosphereRig({
       domeMaterial.dispose();
       coneGeometry.dispose();
       coneMaterial.dispose();
+      compassMaterial.dispose();
       particlesMaterial.dispose();
     };
-  }, [domeGeometry, domeMaterial, coneGeometry, coneMaterial, particlesMaterial]);
+  }, [domeGeometry, domeMaterial, coneGeometry, coneMaterial, compassMaterial, particlesMaterial]);
+
+  React.useEffect(() => {
+    return () => {
+      compassGeometry.dispose();
+    };
+  }, [compassGeometry]);
 
   React.useEffect(() => {
     return () => {
@@ -204,6 +265,14 @@ export function AtmosphereRig({
         material={coneMaterial}
         visible={false}
         renderOrder={2}
+      />
+
+      {/* Bússola espacial arquitetural no plano inferior (ancora profundidade 3D sem poluir) */}
+      <lineSegments
+        geometry={compassGeometry}
+        material={compassMaterial}
+        position={[0, -Math.max(10, boundingRadius * 0.56), 0]}
+        renderOrder={-5}
       />
 
       {/* Partículas GPU com baixa densidade e parallax sutil */}

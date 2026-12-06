@@ -19,7 +19,7 @@ export const EDGE_FLOW_VERTEX_SHADER = /* glsl */ `
     vDim = aDim;
 
     vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-    vDepth = clamp((-mvPosition.z - 6.0) / 115.0, 0.0, 1.0);
+    vDepth = clamp((-mvPosition.z - 6.0) / 118.0, 0.0, 1.0);
     gl_Position = projectionMatrix * mvPosition;
   }
 `;
@@ -42,8 +42,8 @@ export const EDGE_FLOW_FRAGMENT_SHADER = /* glsl */ `
   void main() {
     // Tracejado limpo e estável para arestas sugeridas (nunca confundir sugestão com fato confirmado)
     if (vStyle > 0.5 && vStyle < 1.5) {
-      float dash = fract(vProgress * 14.0);
-      if (dash > 0.52) discard;
+      float dash = fract(vProgress * 16.0);
+      if (dash > 0.56) discard;
     }
 
     vec3 baseColor = uConfirmedColor;
@@ -57,24 +57,35 @@ export const EDGE_FLOW_FRAGMENT_SHADER = /* glsl */ `
       baseColor = uPathColor;
     }
 
-    // Edge flow animado SOMENTE em arestas relevantes (foco ou caminho verificado)
+    // Gradiente sutil iluminando a ancoragem próxima aos nós
+    float anchorLift = 1.0 + (1.0 - sin(vProgress * 3.14159)) * 0.24;
+
+    // Pacotes luminosos Aurora restritos a conexões em foco ou caminho BFS verificado
     float pulse = 0.0;
     if (vActive > 0.5 && uMotionScale > 0.01) {
-      float speed = vActive >= 1.5 ? 0.55 : 0.36;
-      float head = fract(uTime * speed);
-      float dist = abs(vProgress - head);
-      dist = min(dist, 1.0 - dist);
-      pulse = smoothstep(0.14, 0.0, dist);
+      float speed = vActive >= 1.5 ? 0.58 : 0.36;
+      float headA = fract(uTime * speed);
+      float distA = abs(vProgress - headA);
+      distA = min(distA, 1.0 - distA);
+      float packetA = smoothstep(0.15, 0.0, distA);
+
+      float headB = fract(uTime * speed + 0.5);
+      float distB = abs(vProgress - headB);
+      distB = min(distB, 1.0 - distB);
+      float packetB = smoothstep(0.11, 0.0, distB) * 0.55;
+
+      pulse = clamp(packetA + packetB, 0.0, 1.25);
     }
 
-    // Intensidade denota seleção/foco, não certeza científica
-    float activeGain = vActive >= 1.5 ? 1.48 : (vActive > 0.5 ? 1.18 : 0.62);
-    vec3 finalColor = baseColor * activeGain + uPulseColor * pulse * 0.95;
+    float activeGain = vActive >= 1.5 ? 1.55 : (vActive > 0.5 ? 1.22 : 0.78);
+    vec3 finalColor = baseColor * activeGain * anchorLift + uPulseColor * pulse * 1.05;
 
-    float baseAlpha = vActive >= 1.5 ? 0.92 : (vActive > 0.5 ? 0.78 : (vStyle > 0.5 && vStyle < 1.5 ? 0.34 : 0.28));
-    float alpha = mix(baseAlpha, 0.045, vDim);
-    alpha *= (1.0 - vDepth * 0.45);
-    alpha = clamp(alpha + pulse * 0.32, 0.02, 0.96);
+    float baseAlpha = vActive >= 1.5
+      ? 0.94
+      : (vActive > 0.5 ? 0.82 : (vStyle > 0.5 && vStyle < 1.5 ? 0.44 : 0.38));
+    float alpha = mix(baseAlpha, 0.04, vDim);
+    alpha *= (1.0 - vDepth * 0.42);
+    alpha = clamp(alpha + pulse * 0.36, 0.02, 0.97);
 
     gl_FragColor = vec4(finalColor, alpha);
   }
@@ -91,7 +102,7 @@ export function createEdgeFlowMaterial(): THREE.ShaderMaterial {
     uniforms: {
       uTime: { value: 0 },
       uMotionScale: { value: 1 },
-      uConfirmedColor: { value: new THREE.Color("#6F89AF") },
+      uConfirmedColor: { value: new THREE.Color("#7B98C2") },
       uProposedColor: { value: new THREE.Color("#C7C3F7") },
       uManualColor: { value: new THREE.Color("#80D6AA") },
       uPathColor: { value: new THREE.Color("#8EB7FF") },

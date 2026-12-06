@@ -58,22 +58,22 @@ export const VOLUMETRIC_DOME_FRAGMENT_SHADER = /* glsl */ `
     float horizon = smoothstep(-0.65, 0.72, dir.y);
     vec3 col = mix(uMidnight, uSteelDeep, horizon * 0.58);
 
-    // Halo atmosférico Steel-Aurora muito discreto no zenite/horizonte editorial
+    // Halo atmosférico Steel-Aurora editorial no zenite/horizonte
     if (uVolumeQuality >= 1.0) {
       float drift = uTime * 0.025 * uMotionScale;
-      float band = exp(-abs(dir.y - 0.14) * 3.6);
+      float band = exp(-abs(dir.y - 0.14) * 3.2);
       float auroraWave = 0.5 + 0.5 * sin(dir.x * 2.4 + dir.z * 1.9 + drift * 2.0);
       vec3 auroraCol = mix(uAuroraCool, uAuroraMid, auroraWave);
-      auroraCol = mix(auroraCol, uAuroraWarm, smoothstep(0.65, 1.0, auroraWave) * 0.32);
+      auroraCol = mix(auroraCol, uAuroraWarm, smoothstep(0.6, 1.0, auroraWave) * 0.42);
 
-      float density = band * 0.075;
+      float density = band * 0.135;
 
       // Em High/Ultra adiciona textura volumétrica procedural com orçamento baixo de amostras
       if (uVolumeQuality >= 2.0) {
         float n1 = noise3d(dir * 2.6 + vec3(drift, -drift * 0.5, drift * 0.4));
         float n2 = noise3d(dir * 5.2 - vec3(drift * 0.7, drift * 0.3, 0.0));
         float fbm = n1 * 0.65 + n2 * 0.35;
-        density += band * fbm * 0.065;
+        density += band * fbm * 0.085;
       }
 
       if (uVolumeQuality >= 3.0) {
@@ -83,7 +83,7 @@ export const VOLUMETRIC_DOME_FRAGMENT_SHADER = /* glsl */ `
           float fi = float(i) * 0.42 + 1.1;
           accum += noise3d(dir * fi * 2.1 + vec3(drift * 0.8, fi * 0.2, -drift * 0.4));
         }
-        density += (accum * 0.2) * band * 0.055;
+        density += (accum * 0.2) * band * 0.07;
       }
 
       col += auroraCol * density;

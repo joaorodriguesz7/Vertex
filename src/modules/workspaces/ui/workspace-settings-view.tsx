@@ -7,7 +7,7 @@ import { Check, ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
 import type { WorkspaceDTO } from "@/modules/workspaces/domain/types";
 import type { WorkspaceAiSettingsDTO } from "@/modules/intelligence/application/intelligence-service";
 import { Button } from "@/design-system/primitives/button";
-import { Input, Textarea } from "@/design-system/primitives/input";
+import { Input, Select, Textarea } from "@/design-system/primitives/input";
 import { Dialog, DialogContent } from "@/design-system/primitives/dialog";
 import { Badge, ErrorBanner } from "@/design-system/primitives/states";
 import { ThemeToggle } from "@/design-system/patterns/theme-toggle";
@@ -124,15 +124,20 @@ export function WorkspaceSettingsView({
 
   return (
     <div className="mx-auto max-w-3xl space-y-8">
-      <div className="space-y-1 border-b border-border-subtle pb-4">
-        <h1 className="text-2xl font-semibold tracking-tight text-fg">Configurações</h1>
+      <div className="space-y-1.5 border-b border-border-subtle pb-5">
+        <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-action">
+          Preferências &amp; Privacidade
+        </p>
+        <h1 className="text-2xl font-semibold tracking-[-0.025em] text-fg sm:text-[28px]">
+          Configurações
+        </h1>
         <p className="text-sm text-fg-secondary">
-          Gerencie identidade, aparência, privacidade de IA e consumo do workspace atual.
+          Gerencie identidade, aparência, gráficos 3D, privacidade de IA e consumo do workspace.
         </p>
       </div>
 
       {/* Dados do workspace */}
-      <section className="space-y-4 rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-6">
+      <section className="vertex-card space-y-4 rounded-[var(--radius-panel)] p-6">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold text-fg">Dados do workspace</h2>
           <Badge>{workspace.role}</Badge>
@@ -196,7 +201,7 @@ export function WorkspaceSettingsView({
       </section>
 
       {/* Aparência */}
-      <section className="flex items-center justify-between gap-4 rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-6">
+      <section className="vertex-card flex items-center justify-between gap-4 rounded-[var(--radius-panel)] p-6">
         <div className="space-y-1">
           <h2 className="text-base font-semibold text-fg">Tema da interface</h2>
           <p className="text-sm text-fg-secondary">
@@ -207,26 +212,27 @@ export function WorkspaceSettingsView({
       </section>
 
       {/* Gráficos 3D (Vertex Graph) */}
-      <section className="space-y-3 rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <section className="vertex-card space-y-3 rounded-[var(--radius-panel)] p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <h2 className="text-base font-semibold text-fg">Gráficos 3D (Vertex Graph)</h2>
             <p className="text-sm text-fg-secondary">
               Modo Automático inicia em Balanced e ajusta conforme o tempo de quadro real do seu dispositivo.
             </p>
           </div>
-          <select
-            aria-label="Perfil gráfico do Vertex Graph 3D"
-            value={graphQuality}
-            onChange={(e) => handleGraphQualityChange(e.target.value as QualityPreference)}
-            className="h-9 rounded-[var(--radius-control)] border border-border-control bg-surface px-3 text-sm text-fg"
-          >
-            <option value="auto">Automático (recomendado)</option>
-            <option value="ultra">{QUALITY_PROFILES.ultra.label} (DPR ≤ 1.75)</option>
-            <option value="high">{QUALITY_PROFILES.high.label} (DPR ≤ 1.5)</option>
-            <option value="balanced">{QUALITY_PROFILES.balanced.label} (DPR ≤ 1.25)</option>
-            <option value="performance">{QUALITY_PROFILES.performance.label} (DPR ≤ 1.0)</option>
-          </select>
+          <div className="w-full sm:w-64">
+            <Select
+              aria-label="Perfil gráfico do Vertex Graph 3D"
+              value={graphQuality}
+              onChange={(e) => handleGraphQualityChange(e.target.value as QualityPreference)}
+            >
+              <option value="auto">Automático (recomendado)</option>
+              <option value="ultra">{QUALITY_PROFILES.ultra.label} (DPR ≤ 1.75)</option>
+              <option value="high">{QUALITY_PROFILES.high.label} (DPR ≤ 1.5)</option>
+              <option value="balanced">{QUALITY_PROFILES.balanced.label} (DPR ≤ 1.25)</option>
+              <option value="performance">{QUALITY_PROFILES.performance.label} (DPR ≤ 1.0)</option>
+            </Select>
+          </div>
         </div>
         {graphQuality === "ultra" ? (
           <p className="text-xs text-warning">
@@ -236,7 +242,7 @@ export function WorkspaceSettingsView({
       </section>
 
       {/* Privacidade e Consentimento IA */}
-      <section className="space-y-4 rounded-[var(--radius-panel)] border border-border-subtle bg-surface p-6">
+      <section className="vertex-card space-y-4 rounded-[var(--radius-panel)] p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-fg">Privacidade, IA externa e consumo</h2>
           <Badge tone={aiSettings.consentGranted ? "success" : "warning"}>

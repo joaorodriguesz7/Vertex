@@ -38,6 +38,15 @@ export interface SpatialGraphCanvasProps {
   renderKey?: number;
 }
 
+function formatClusterDisplayLabel(raw: string): string {
+  const key = raw.trim().toLowerCase();
+  if (key === "pasted_text" || key === "pasted text") return "Textos colados";
+  if (key === "pdf") return "Documentos PDF";
+  if (key === "md" || key === "markdown") return "Markdown";
+  if (key === "txt") return "Arquivos TXT";
+  return raw;
+}
+
 export function SpatialGraphCanvas({
   snapshot,
   layout,
@@ -108,10 +117,11 @@ export function SpatialGraphCanvas({
         const cLayout = layout.clusters[cluster.id];
         if (!cLayout) continue;
         const id = `cluster:${cluster.id}`;
+        const displayLabel = formatClusterDisplayLabel(cluster.label);
         items.push({
           id,
-          text: cluster.label,
-          subtitle: `${cluster.count} nó(s)`,
+          text: displayLabel,
+          subtitle: cluster.count === 1 ? "1 nó" : `${cluster.count} nós`,
           kind: "cluster",
           isSelected: false,
           isPath: false,
@@ -125,7 +135,7 @@ export function SpatialGraphCanvas({
             cLayout.centroid[2],
           ],
           priority: 85,
-          widthHint: Math.min(200, Math.max(96, cluster.label.length * 7.2)),
+          widthHint: Math.min(200, Math.max(96, displayLabel.length * 7.2)),
           heightHint: 36,
         });
       }

@@ -20,6 +20,7 @@ Nenhuma fase do VERTEX poderá ser considerada **concluída** apenas porque o c�
 2. **Evidência verificável de ponta a ponta:** cada fase exige evidência de funcionamento dos fluxos críticos (cadastro/login/logout/sessão, proteção de rotas privadas, isolamento entre usuários e workspaces, persistência após recarga e ações principais do módulo), diferenciando claramente: **testes executados com sucesso**, **testes com falhas** e **testes bloqueados por dependências externas**.
 3. **Sem avanço com bloqueios críticos:** se houver bloqueio crítico em infraestrutura, banco ou autenticação em ambiente real (ex.: credenciais Neon/Vercel pendentes), o status da fase permanece explícito como **Parcial / Bloqueada por infraestrutura externa** e a fase seguinte permanece suspensa até o desbloqueio.
 4. **Higiene de mensagens em produção:** detalhes internos de configuração (nomes de variáveis de ambiente, `.env.local`, comandos de migração) ficam restritos ao ambiente de desenvolvimento ou diagnóstico administrativo, nunca expostos ao usuário final.
+5. **Visual Quality Gate em entregas de interface e 3D:** acabamento visual não pode ser presumido pela adoção de bibliotecas gráficas ou animações; toda fase de interface exige inspeção visual real (`390`, `768`, `1024`, `1440` px em Light e Dark), capturas antes/depois, zero overflow horizontal, WCAG 2.2 AA, `prefers-reduced-motion` e telemetria real do Graph 3D. Avisos de ativos provisórios (como a Logo 02) ficam apenas na documentação.
 
 ## Matriz de dependências e critérios mensuráveis (revisão Fase 0)
 
