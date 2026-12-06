@@ -20,6 +20,15 @@ const cspHeader = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  serverExternalPackages: ["@react-pdf/renderer"],
+  experimental: {
+    optimizePackageImports: ["lucide-react"],
+  },
+  outputFileTracingIncludes: {
+    "/api/workspaces/[workspaceId]/documents/[documentId]/export": [
+      "./node_modules/geist/dist/fonts/**/*",
+    ],
+  },
   async headers() {
     return [
       {

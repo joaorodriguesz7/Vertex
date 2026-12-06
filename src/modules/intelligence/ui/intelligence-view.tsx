@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -13,6 +14,7 @@ import {
   ShieldCheck,
   Sparkles,
   Square,
+  StickyNote,
 } from "lucide-react";
 import type { SourceDTO } from "@/modules/sources/domain/types";
 import type {
@@ -45,7 +47,48 @@ export function IntelligenceView({
   initialConversations,
   showDevDiagnostics = false,
 }: IntelligenceViewProps) {
+  const router = useRouter();
   const [activeTab, setActiveTab] = React.useState<"chat" | "search">("chat");
+  const [creatingNoteForChunkId, setCreatingNoteForChunkId] = React.useState<string | null>(null);
+
+  const handleCreateLinkedNote = async (cit: {
+    sourceId: string;
+    sourceVersionId?: string | null;
+    chunkId: string;
+    sourceTitle: string;
+    pageStart: number;
+    pageEnd: number;
+    excerpt: string;
+    quoteHash: string;
+  }) => {
+    if (!canWrite) return;
+    setCreatingNoteForChunkId(cit.chunkId);
+    try {
+      const res = await fetch(`/api/workspaces/${workspaceId}/notes`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          title: `Síntese — ${cit.sourceTitle} (p. ${cit.pageStart})`.slice(0, 170),
+          initialCitation: {
+            sourceId: cit.sourceId,
+            sourceVersionId: cit.sourceVersionId ?? null,
+            chunkId: cit.chunkId,
+            sourceTitle: cit.sourceTitle,
+            pageStart: cit.pageStart,
+            pageEnd: cit.pageEnd,
+            excerpt: cit.excerpt.slice(0, 500),
+            quoteHash: cit.quoteHash,
+          },
+        }),
+      });
+      const json = (await res.json()) as { data?: { id: string } };
+      if (res.ok && json.data?.id) {
+        router.push(`/w/${workspaceId}/notes?noteId=${json.data.id}`);
+      }
+    } finally {
+      setCreatingNoteForChunkId(null);
+    }
+  };
   const [selectedSourceIds, setSelectedSourceIds] = React.useState<string[]>(
     initialSelectedSourceIds,
   );
@@ -638,13 +681,28 @@ export function IntelligenceView({
                                       [{idx + 1}] {cit.sourceTitle} (p. {cit.pageStart}
                                       {cit.pageEnd !== cit.pageStart ? `–${cit.pageEnd}` : ""})
                                     </span>
-                                    <Link
-                                      href={`/w/${workspaceId}/sources/${cit.sourceId}?chunk=${cit.chunkId}&page=${cit.pageStart}`}
-                                      className="inline-flex items-center gap-1 font-medium text-action hover:underline"
-                                    >
-                                      Abrir fonte
-                                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                                    </Link>
+                                    <div className="flex items-center gap-3">
+                                      {canWrite ? (
+                                        <button
+                                          type="button"
+                                          disabled={creatingNoteForChunkId === cit.chunkId}
+                                          onClick={() => void handleCreateLinkedNote(cit)}
+                                          className="inline-flex items-center gap-1 font-medium text-fg-secondary hover:text-action"
+                                        >
+                                          <StickyNote className="h-3 w-3" aria-hidden="true" />
+                                          {creatingNoteForChunkId === cit.chunkId
+                                            ? "Criando..."
+                                            : "Criar nota"}
+                                        </button>
+                                      ) : null}
+                                      <Link
+                                        href={`/w/${workspaceId}/sources/${cit.sourceId}?chunk=${cit.chunkId}&page=${cit.pageStart}`}
+                                        className="inline-flex items-center gap-1 font-medium text-action hover:underline"
+                                      >
+                                        Abrir fonte
+                                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                      </Link>
+                                    </div>
                                   </div>
                                   <p className="mt-1 line-clamp-2 text-fg-secondary">
                                     “{cit.excerpt}”

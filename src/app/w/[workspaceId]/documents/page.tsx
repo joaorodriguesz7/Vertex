@@ -1,22 +1,66 @@
-import { ModulePhaseNotice } from "@/modules/workspaces/ui/module-phase-notice";
+import { notFound, redirect } from "next/navigation";
+import { getCachedSession, getCachedWorkspace } from "@/server/auth/request-context";
+import { getDb } from "@/server/db/client";
+import { getAiRuntimeStatus } from "@/server/ai/provider";
+import { canEditWorkspace } from "@/modules/workspaces/domain/types";
+import { getWorkspaceAiSettingsDTO } from "@/modules/intelligence/application/intelligence-service";
+import {
+  getWorkspaceDocumentDetail,
+  listWorkspaceDocuments,
+} from "@/modules/documents/application/documents-service";
+import { DocumentsWorkspaceView } from "@/modules/documents/ui/documents-workspace-view";
+
+export const dynamic = "force-dynamic";
 
 export default async function DocumentsModulePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ workspaceId: string }>;
+  searchParams: Promise<{ documentId?: string }>;
 }) {
+  const user = await getCachedSession();
+  if (!user) redirect("/entrar");
+
   const { workspaceId } = await params;
+  const sp = await searchParams;
+  const ctx = await getCachedWorkspace(workspaceId);
+  if (!ctx) notFound();
+
+  const db = getDb();
+  const [initialDocuments, aiSettings] = await Promise.all([
+    listWorkspaceDocuments(db, { workspaceId }),
+    getWorkspaceAiSettingsDTO(db, { workspaceId, userId: user.id }),
+  ]);
+
+  const targetId =
+    sp.documentId && initialDocuments.some((d) => d.id === sp.documentId)
+      ? sp.documentId
+      : initialDocuments[0]?.id ?? null;
+
+  let initialActiveDocument = null;
+  if (targetId) {
+    try {
+      initialActiveDocument = await getWorkspaceDocumentDetail(db, {
+        workspaceId,
+        documentId: targetId,
+      });
+    } catch {
+      initialActiveDocument = null;
+    }
+  }
+
+  const aiRuntime = getAiRuntimeStatus();
+
   return (
-    <ModulePhaseNotice
+    <DocumentsWorkspaceView
       workspaceId={workspaceId}
-      moduleName="Vertex Documents"
-      phaseLabel="Fase 4 — Content Studio"
-      summary="A produção documental contínua com referências verificadas, sugestões IA revisáveis em diff e exportação PDF real entra na Fase 4."
-      deliverables={[
-        "Editor editorial contínuo Tiptap v3 OSS (MIT) com tabelas, outline e painel de referências.",
-        "Sugestões IA apresentadas em diff aceitar/rejeitar (sem edição automática não aprovada).",
-        "Exportação PDF real 100% OSS via @react-pdf/renderer com texto selecionável em português e referências reais.",
-      ]}
+      userId={user.id}
+      canWrite={canEditWorkspace(ctx.workspace.role)}
+      aiAvailable={aiRuntime.generationAvailable}
+      aiConsentGranted={aiSettings.consentGranted}
+      initialDocuments={initialDocuments}
+      initialActiveDocument={initialActiveDocument}
     />
   );
 }

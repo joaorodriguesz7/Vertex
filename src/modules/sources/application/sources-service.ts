@@ -5,6 +5,7 @@ import {
   aiResponseCache,
   auditLogs,
   chunkEmbeddings,
+  citations,
   knowledgeNodes,
   processingJobs,
   sourceChunks,
@@ -1369,6 +1370,17 @@ export async function reprocessSource(
       progressPct: 5,
     });
 
+    await tx
+      .update(citations)
+      .set({ status: "outdated", updatedAt: new Date() })
+      .where(
+        and(
+          eq(citations.workspaceId, params.workspaceId),
+          eq(citations.sourceId, source.id),
+          eq(citations.status, "valid"),
+        ),
+      );
+
     await tx.insert(auditLogs).values({
       workspaceId: params.workspaceId,
       actorUserId: params.userId,
@@ -1466,6 +1478,13 @@ export async function deleteWorkspaceSource(
           eq(processingJobs.workspaceId, params.workspaceId),
           eq(processingJobs.sourceId, source.id),
         ),
+      );
+
+    await tx
+      .update(citations)
+      .set({ status: "source_deleted", updatedAt: now })
+      .where(
+        and(eq(citations.workspaceId, params.workspaceId), eq(citations.sourceId, source.id)),
       );
 
     await tx

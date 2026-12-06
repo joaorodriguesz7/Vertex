@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen,
   ChevronLeft,
@@ -29,6 +30,7 @@ import { ThemeToggle } from "./theme-toggle";
 import { CommandPalette } from "./command-palette";
 import { useShellStore } from "./shell-store";
 import { clearAllGraphReturnPoses } from "@/engines/spatial-3d/camera/pose-storage";
+import { clearAllLocalDrafts } from "@/lib/local-drafts";
 
 export interface ShellNavWorkspace {
   id: string;
@@ -53,6 +55,7 @@ interface NavItem {
 export function AppShell({ workspace, userName, children }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const sidebarCollapsed = useShellStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useShellStore((s) => s.toggleSidebar);
   const mobileDrawerOpen = useShellStore((s) => s.mobileDrawerOpen);
@@ -86,15 +89,25 @@ export function AppShell({ workspace, userName, children }: AppShellProps) {
     setSigningOut(true);
     try {
       clearAllGraphReturnPoses();
+      clearAllLocalDrafts();
+      queryClient.clear();
       await signOut();
+      clearAllLocalDrafts();
+      queryClient.clear();
       router.push("/entrar");
       router.refresh();
     } finally {
+      clearAllLocalDrafts();
+      queryClient.clear();
       setSigningOut(false);
     }
   };
 
-  const isFullBleedGraph = pathname === `${base}/graph` || pathname.startsWith(`${base}/graph/`);
+  const isFullBleedWorkspace =
+    pathname === `${base}/graph` ||
+    pathname.startsWith(`${base}/graph/`) ||
+    pathname === `${base}/canvas` ||
+    pathname.startsWith(`${base}/canvas/`);
 
   return (
     <div className="flex min-h-dvh w-full bg-bg text-fg">
@@ -368,7 +381,7 @@ export function AppShell({ workspace, userName, children }: AppShellProps) {
 
         <main
           className={
-            isFullBleedGraph
+            isFullBleedWorkspace
               ? "relative flex-1 overflow-hidden p-0 pb-16 sm:pb-0"
               : "flex-1 px-4 py-6 pb-24 sm:px-6 md:pb-8 lg:px-8"
           }

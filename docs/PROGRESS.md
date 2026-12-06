@@ -1,17 +1,57 @@
 # VERTEX — Progress Log
-Atualizado em 05/12/2026 — **Neon PostgreSQL real conectado, migrado (`vector@0.8.7`, 20 tabelas) e validado ponta a ponta em E2E (5/5 PASS); Fases 0–3 validadas contra o Neon real.** Aguardando confirmação da configuração equivalente na Vercel (se aplicável), autorização para commit/push e autorização expressa para iniciar a Fase 4.
+Atualizado em 06/12/2026 — **Fase 4 (Content Studio: Notes, Documents + PDF OSS real e Canvas) + otimizações de performance/fluidez concluídas e validadas com PostgreSQL real, Neon PostgreSQL migrado (`27` tabelas, `4` migrations `0000`–`0003`), testes unitários/integração/E2E verdes e auditoria independente SENTINEL (todos os 9 achados corrigidos com regressão).** Aguardando revisão do proprietário e autorização expressa para commit/push ou início da Fase 5.
 
 | Entrega | Status |
 |---|---|
 | Marca, slogan e direção visual | aprovados; wordmark provisório `VERTEX` em uso (SVG final Logo 02 pendente) |
-| Escopo v1.1 (seis módulos) | aprovado e preservado integralmente |
-| Arquitetura e Design System | especificados; ADRs 0001–0004 aceitos; ADR 0005 pronto |
-| Creative Engineering Blueprint (Graph 3D Nível 3) | **implementado e verificado em hardware real + Neon PostgreSQL real** |
+| Escopo v1.1 (seis módulos) | **todos os 6 módulos implementados e ativos** (`Sources`, `Intelligence`, `Graph`, `Notes`, `Documents`, `Canvas`) |
+| Arquitetura e Design System | especificados; **ADRs 0001–0005 aceitos** |
+| Creative Engineering Blueprint (Graph 3D Nível 3) | **implementado, otimizado (idle GPU zero) e verificado em hardware real + Neon PostgreSQL real** |
 | **Fase 0 — Blueprint & Validation** | **Concluída** (05/12/2026) |
-| **Fase 1 — Foundation (Auth & Workspaces)** | **Concluída e validada no Neon PostgreSQL real** (auth, sessões, `401` estrito, workspaces, limpeza e anti-IDOR 100% verdes contra o Neon; confirmar variáveis + redeploy na Vercel se houver deploy ativo) |
-| **Fase 2 — Knowledge Core (Sources & Intelligence)** | **Validada no Neon PostgreSQL real (core + FTS + PDF `unpdf` + consentimento + citações/cota) · Credenciais opcionais pendentes** (`BLOB_READ_WRITE_TOKEN` para upload binário em produção Vercel e `GOOGLE_GENERATIVE_AI_API_KEY` + modelos para geração/embeddings Gemini reais) |
-| **Fase 3 — Spatial Intelligence (Graph 3D)** | **Concluída e validada no Neon PostgreSQL real + hardware Apple M1 Metal** |
-| **Fase 4 — Content Studio** | **Aguardando autorização explícita** (após confirmação de env vars/redeploy na Vercel e revisão/commit desta auditoria) |
+| **Fase 1 — Foundation (Auth & Workspaces)** | **Concluída e validada no Neon PostgreSQL real** (auth, sessões, `401` estrito, workspaces, limpeza e anti-IDOR 100% verdes) |
+| **Fase 2 — Knowledge Core (Sources & Intelligence)** | **Validada no Neon PostgreSQL real (core + FTS + PDF `unpdf` + consentimento + citações/cota) · Credenciais opcionais pendentes** (`BLOB_READ_WRITE_TOKEN` na Vercel e `GOOGLE_GENERATIVE_AI_API_KEY` + modelos para Gemini real) |
+| **Fase 3 — Spatial Intelligence (Graph 3D)** | **Concluída e validada no Neon PostgreSQL real + hardware Apple M1 Metal (59,7 FPS @ 1000 nós)** |
+| **Fase 4 — Content Studio (Notes, Documents, Canvas) & Performance** | **Concluída e validada** (migration `0003` aplicada no Neon real, PDF OSS real verificado via `unpdf`, Graph 3D sincronizado, WCAG 2.2 AA `0` violações, 9 achados SENTINEL corrigidos) |
+| **Fase 5 — Hardening & Release Readiness** | **Aguardando autorização explícita** |
+
+---
+
+## Registro da Fase 4 — Content Studio & Otimizações de Performance (06/12/2026)
+
+- **Data, fase, base:** 06/12/2026 | Fase 4 — Content Studio + Diagnóstico e Otimização de Fluidez | Base Git: `fe6a742` (`main`).
+- **Dependências adicionadas (100% MIT, zero pacotes Pro/pagos):** `@tiptap/react@3.35.1`, `@tiptap/pm@3.35.1`, `@tiptap/starter-kit@3.35.1`, `@tiptap/extensions@3.35.1`, `@tiptap/extension-list@3.35.1`, `@tiptap/extension-table@3.35.1`, `@tiptap/extension-highlight@3.35.1`, `@react-pdf/renderer@4.9.2`, `@xyflow/react@13.0.3`.
+- **Otimizações de performance e fluidez (causa raiz da lentidão relatada):**
+  1. **Deduplicação RSC por requisição (`src/server/auth/request-context.ts`):** `getCachedSession()` e `getCachedWorkspace(workspaceId)` com `React.cache` + `import "server-only"` eliminam chamadas duplicadas de sessão e workspace entre `layout.tsx` e páginas filhas (reduzindo pela metade os round-trips sequenciais ao Neon por clique, mantendo revogação imediata de sessão).
+  2. **Pool PostgreSQL aquecido (`src/server/db/client.ts`):** `idleTimeoutMillis` elevado de `10s` para `60s`, `keepAlive: true` (`10s`), `max` padrão `8` e handler `pool.on("error", ...)` evitando reconexões TLS+SCRAM a cada pausa de leitura.
+  3. **Feedback imediato na navegação (`src/app/workspaces/loading.tsx`, `src/app/w/[workspaceId]/loading.tsx`):** esqueletos Editorial Precision eliminam a sensação de congelamento durante queries RSC.
+  4. **Overview leve (`src/app/w/[workspaceId]/page.tsx`):** substituído snapshot completo do Graph por `COUNT(*)` paralelos para todos os 6 módulos.
+  5. **Graph 3D ocioso com GPU zerada (`src/engines/spatial-3d/scene/KnowledgeUniverseScene.tsx`):** encerrado loop contínuo incondicional de 60 FPS quando em `overview` ocioso (mantendo 60 FPS reais em voos, órbita, hover, foco, caminho e warmup, e deriva suave ~5.5 FPS em `high`/`ultra` sem distorcer telemetria nem o governador adaptativo).
+  6. **Carregamento sob demanda e cache de cliente:** `VertexRichEditor` (Tiptap) e `CanvasFlowSurface` (`@xyflow/react`) carregados estritamente via `next/dynamic(..., { ssr: false })`; `optimizePackageImports: ["lucide-react"]` e `serverExternalPackages: ["@react-pdf/renderer"]` em `next.config.ts`; React Query `staleTime: 30_000` com `queryClient.clear()` garantido no logout e troca de conta.
+- **Arquivos e contratos criados/modificados (Fase 4):**
+  - **Banco & Migration:** 7 novas tabelas em `src/server/db/schema.ts` (`notes`, `documents`, `content_versions`, `citations`, `canvases`, `canvas_elements`, `canvas_edges`) + 4 enums + FKs compostas por `workspace_id`; migration `db/migrations/0003_solid_scrambler.sql` gerada e aplicada 2× (idempotente) no Neon real (**27 tabelas** em `public`).
+  - **Núcleo compartilhado (`src/modules/content-studio/`, `src/lib/local-drafts.ts`, `/api/workspaces/[workspaceId]/resources`):** sanitizador estrito ProseMirror (`prosemirror.ts`, allowlist fechada, bloqueio XSS `javascript:`/`data:`, cap `colspan`/`rowspan` `1..50`, deduplicação de marcas), sincronização de citações com integridade `valid`/`outdated`/`source_deleted` e sincronização direta de nós/arestas no Graph 3D (`content-sync.ts`), rascunhos locais particionados limpos no logout (`local-drafts.ts`), editor Tiptap v3 OSS com extensões `vertexCitation` e `vertexInternalLink`, slash menu acessível `/`, reordenação de blocos e seletores reais (`vertex-rich-editor.tsx`, `citation-link-dialogs.tsx`).
+  - **Vertex Notes (`src/modules/notes/`, `/api/workspaces/[workspaceId]/notes/**`, `/w/[workspaceId]/notes`):** CRUD completo, autosave com concorrência otimista (`expectedRevision` → HTTP `409 Conflict` com UI de recuperação), checkpoints e restauração com backup automático, e ação "Criar nota" vinculada diretamente do Source Reader (`source-reader-view.tsx`) e Intelligence (`intelligence-view.tsx`).
+  - **Vertex Documents (`src/modules/documents/`, `/api/workspaces/[workspaceId]/documents/**`, `/w/[workspaceId]/documents`):** editor contínuo com tabelas, outline navegável, painel de referências vivas, checkpoints, sugestões IA revisáveis em diff Aceitar/Rejeitar (`POST .../ai-suggest` com consentimento obrigatório, cota atômica, escape de prompt injection e inserção plain-text), e **exportação PDF real 100% OSS** (`tiptap-to-pdf-ast.ts`, `pdf-renderer.ts` com fontes Geist TTF + `GET .../export?format=pdf` estritamente somente leitura).
+  - **Vertex Canvas (`src/modules/canvas/`, `/api/workspaces/[workspaceId]/canvases/**`, `/w/[workspaceId]/canvas`):** superfície infinita em `@xyflow/react` v13 (`changes.applyTo`), cards tipados vinculados a recursos reais do workspace (com indicador explícito quando um recurso foi removido), conectores, agrupamentos com validação anti-ciclo, persistência em lote no PostgreSQL (`expectedRevision` + `409`), viewport salvo, Undo/Redo completo (`canvas-history.ts` + `Cmd/Ctrl+Z`) e sincronização com o Graph 3D.
+  - **Integridade cruzada:** `sources-service.ts` marca citações como `outdated` ao reprocessar e `source_deleted` ao excluir fonte; `graph-service.ts`, `graph-inspector.tsx` e `accessible-graph-list.tsx` resolvem e navegam nós de `note`, `document` e `canvas`; `drizzle-workspace-repository.ts` limpa integralmente todas as tabelas da Fase 4 ao excluir o workspace; Overview e Landing atualizados com os 6 módulos ativos.
+- **Auditoria independente de segurança (`SENTINEL`):**
+  - Revisão read-only independente sobre toda a Fase 4 identificou 3 achados ALTOS (`A-01` mutação em `GET /export`, `A-02` limpeza de `QueryClient` no logout/login + `userId` na `queryKey`, `A-03` cota diária atômica em `ai-suggest`), 3 MÉDIOS (`M-01` delimitador prompt injection + `tr.insertText` plain-text, `M-02` caps de `colspan`/`rowspan` e `styleJson`/lote, `M-03` bloqueio de `saveLocalDraft` em `401`/`403` + wipe no `finally`) e 3 BAIXOS (`B-01` limpeza/guarda de `content_versions` após delete, `B-02` não persistir `chunkId`/`sourceVersionId` não verificados, `B-03` `parseJsonBody` `400`, detecção de ciclo em grupos, `isNull(deletedAt)` + `meta` em `409`, RFC 5987/C0 em `Content-Disposition`, `server-only`, `force-dynamic`, `pool.on("error")`, `encodeURIComponent`).
+  - **Todos os 9 achados foram corrigidos** e cobertos por testes de regressão automatizados. Nota de transparência: a revalidação de delta pelo subagente `SENTINEL` foi interrompida por limite temporário da API (`429 RESOURCE_EXHAUSTED`); a verificação final dos deltas foi executada diretamente pelo PRIME com evidência em testes.
+- **Validações executadas (diferenciadas — Quality Gate permanente):**
+  - **Executados com sucesso:**
+    - `pnpm typecheck` (`tsc --noEmit`) → **PASS** (0 erros).
+    - `pnpm lint` (`eslint .`) → **PASS** (0 erros, 0 warnings).
+    - `pnpm test` (`vitest run`) → **PASS** (**11/11 arquivos, 38/38 testes** — incluindo sanitização ProseMirror/anti-DoS, PDF AST + RFC 5987, Canvas Undo/Redo, migrations `0000`–`0003`, conflito `409`, checkpoints/restore, invalidação explícita de citações, PDF real via `unpdf` com acentos pt-BR e `Referências`, `GET /export` somente leitura, cota atômica + anti-prompt-injection em `ai-suggest`, anti-ciclo no Canvas, Graph 3D sync, anti-IDOR e limpeza de workspace).
+    - `pnpm build` (`next build`) → **PASS** (**44 rotas compiladas, 0 erros, 0 warnings**).
+    - `PLAYWRIGHT_GPU_METAL=1 pnpm test:e2e --workers=1` → **PASS** (**12/12 testes executados** em Desktop `1440×900` e Mobile `390×844` contra PostgreSQL real + `next start`: `foundation.spec.ts`, `real-journey.spec.ts` e `content-studio.spec.ts` — incluindo `401` estrito nas rotas da Fase 4, criação de nota a partir do Source Reader, autosave/checkpoint/reload, 0 violações WCAG 2.2 AA via `axe-core`, exportação PDF real verificada com `unpdf`, Canvas Undo/Redo + reload e sincronização real no Graph 3D; 6 testes do harness de benchmark são opt-in por flag).
+    - `PLAYWRIGHT_GPU_METAL=1 VERTEX_ENABLE_BENCHMARK_HARNESS=1 pnpm test:e2e tests/e2e/graph-benchmark.spec.ts --workers=1` → **PASS** (**5/5 testes WebGL2** em Apple M1 Metal confirmando zero regressão após otimização de GPU em repouso: Desktop 100/500/1000 nós `59.1 / 59.8 / 59.7 FPS` com `p50=16.6ms`, Mobile 100/500 `59.4 / 60.1 FPS`, estresse 10x `geometries 9→9`, `textures 17→17`).
+    - `pnpm db:migrate` (2× consecutivas) no **Neon PostgreSQL real** → **PASS** (`265ms`, **27 tabelas** verificadas incluindo todas as 7 tabelas da Fase 4).
+  - **Falhas:** nenhuma nos testes do projeto.
+  - **Bloqueados por dependências/credenciais externas:**
+    - **Google Gemini API real (`GOOGLE_GENERATIVE_AI_API_KEY`, `AI_GENERATION_MODEL`, `AI_EMBEDDING_MODEL`):** ausentes em `.env.local` (pipeline de diff IA validado integralmente na integração com provedor determinístico + degradação graciosa na UI).
+    - **Vercel Blob remoto (`BLOB_READ_WRITE_TOKEN`) e Deploy/Env Vars Vercel:** não configurados localmente; upload binário validado no adaptador local privado.
+    - **Revalidação de delta pelo subagente `SENTINEL`:** bloqueada por cota temporária da API (`429 RESOURCE_EXHAUSTED`), com todas as correções validadas via revisão direta e testes de regressão automatizados.
+- **Decisões (ADR):** `docs/adr/0005-document-editor.md` atualizado para **Aceito**.
 
 ---
 
@@ -116,7 +156,7 @@ Atualizado em 05/12/2026 — **Neon PostgreSQL real conectado, migrado (`vector@
 ---
 
 ## Próxima ação autorizada
-**Neon PostgreSQL real validado e pronto para uso (`pnpm dev`).** Aguardando confirmação do proprietário quanto à configuração equivalente das variáveis na Vercel (se houver deploy ativo), autorização para commit/push das correções da auditoria e autorização explícita para iniciar a **Fase 4 — Content Studio (Notes, Documents e Canvas)**.
+**Fase 4 concluída, otimizada e migrada no Neon PostgreSQL real (27 tabelas).** Parar aqui conforme governança do projeto: aguardando revisão do proprietário em uso local (`pnpm dev`), autorização para commit/push no Git e autorização explícita para iniciar a **Fase 5 — Hardening & Release Readiness** (ou configurar credenciais opcionais do Google Gemini Free / Vercel Blob).
 
 ---
 

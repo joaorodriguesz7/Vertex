@@ -10,7 +10,7 @@ import * as schema from "@/server/db/schema";
 const MIGRATIONS_DIR = path.resolve(process.cwd(), "db/migrations");
 
 describe("PostgreSQL Migrations — Empty DB, pgvector & Idempotent Upgrade", () => {
-  it("aplica todas as migrations (0000 + 0001 + 0002 com pgvector e concepts) em banco vazio e aceita re-execução idempotente", async () => {
+  it("aplica todas as migrations (0000 a 0003 com pgvector, concepts e Content Studio) em banco vazio e aceita re-execução idempotente", async () => {
     const client = new PGlite({ extensions: { vector } });
     try {
       const db = drizzle({ client, schema });
@@ -35,12 +35,19 @@ describe("PostgreSQL Migrations — Empty DB, pgvector & Idempotent Upgrade", ()
           "account",
           "ai_response_cache",
           "audit_logs",
+          "canvas_edges",
+          "canvas_elements",
+          "canvases",
           "chunk_embeddings",
+          "citations",
           "concepts",
+          "content_versions",
           "conversations",
+          "documents",
           "knowledge_edges",
           "knowledge_nodes",
           "messages",
+          "notes",
           "processing_jobs",
           "session",
           "source_chunks",

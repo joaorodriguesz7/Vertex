@@ -204,15 +204,19 @@ export function AccessibleGraphList({
                         </span>
                       </button>
 
-                      {node.kind === "source" && node.href ? (
+                      {node.href ? (
                         <Link
-                          href={`${node.href}?from=graph&nodeId=${encodeURIComponent(node.id)}`}
+                          href={
+                            node.kind === "source"
+                              ? `${node.href}?from=graph&nodeId=${encodeURIComponent(node.id)}`
+                              : `${node.href}&from=graph&nodeId=${encodeURIComponent(node.id)}`
+                          }
                           onClick={onBeforeNavigateToSource}
-                          aria-label={`Abrir ${node.label} no leitor`}
+                          aria-label={`Abrir ${node.label}`}
                           className="inline-flex min-h-[34px] shrink-0 items-center gap-1 rounded-[var(--radius-control)] border border-[#3D4E68] bg-[#0F172A] px-2.5 text-xs text-[#8EB7FF] hover:border-[#8EB7FF]"
                         >
                           <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                          Ler
+                          {node.kind === "source" ? "Ler" : "Abrir"}
                         </Link>
                       ) : null}
                     </div>

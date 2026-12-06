@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  doublePrecision,
   foreignKey,
   index,
   integer,
@@ -78,6 +79,27 @@ export const knowledgeEdgeStatusEnum = pgEnum("knowledge_edge_status", [
   "proposed",
   "confirmed",
   "rejected",
+]);
+
+export const contentTargetKindEnum = pgEnum("content_target_kind", ["note", "document"]);
+
+export const citationStatusEnum = pgEnum("citation_status", [
+  "valid",
+  "outdated",
+  "source_deleted",
+]);
+
+export const canvasElementTypeEnum = pgEnum("canvas_element_type", [
+  "resource_card",
+  "group",
+  "text_card",
+]);
+
+export const canvasResourceKindEnum = pgEnum("canvas_resource_kind", [
+  "source",
+  "note",
+  "document",
+  "concept",
 ]);
 
 // ---------------------------------------------------------------------------
@@ -579,6 +601,214 @@ export const knowledgeEdges = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------------------
+// Phase 4 — Content Studio (Notes, Documents, Versions, Citations, Canvas)
+// ---------------------------------------------------------------------------
+export const notes = pgTable(
+  "notes",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    contentJson: jsonb("content_json").$type<Record<string, unknown>>().notNull(),
+    plainText: text("plain_text").notNull().default(""),
+    revision: integer("revision").notNull().default(1),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [
+    unique("notes_workspace_id_id_uniq").on(table.workspaceId, table.id),
+    index("notes_workspace_updated_idx").on(table.workspaceId, table.updatedAt),
+  ],
+);
+
+export const documents = pgTable(
+  "documents",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    subtitle: text("subtitle"),
+    contentJson: jsonb("content_json").$type<Record<string, unknown>>().notNull(),
+    plainText: text("plain_text").notNull().default(""),
+    revision: integer("revision").notNull().default(1),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [
+    unique("documents_workspace_id_id_uniq").on(table.workspaceId, table.id),
+    index("documents_workspace_updated_idx").on(table.workspaceId, table.updatedAt),
+  ],
+);
+
+export const contentVersions = pgTable(
+  "content_versions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    targetKind: contentTargetKindEnum("target_kind").notNull(),
+    targetId: uuid("target_id").notNull(),
+    versionNumber: integer("version_number").notNull(),
+    label: text("label"),
+    titleSnapshot: text("title_snapshot").notNull(),
+    contentJsonSnapshot: jsonb("content_json_snapshot").$type<Record<string, unknown>>().notNull(),
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("content_versions_target_version_uidx").on(
+      table.workspaceId,
+      table.targetKind,
+      table.targetId,
+      table.versionNumber,
+    ),
+    index("content_versions_target_created_idx").on(
+      table.workspaceId,
+      table.targetKind,
+      table.targetId,
+      table.createdAt,
+    ),
+  ],
+);
+
+export const citations = pgTable(
+  "citations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    targetKind: contentTargetKindEnum("target_kind").notNull(),
+    targetId: uuid("target_id").notNull(),
+    sourceId: uuid("source_id").notNull(),
+    sourceVersionId: uuid("source_version_id"),
+    chunkId: uuid("chunk_id"),
+    sourceTitleSnapshot: text("source_title_snapshot").notNull(),
+    pageStart: integer("page_start").notNull().default(1),
+    pageEnd: integer("page_end").notNull().default(1),
+    excerpt: text("excerpt").notNull(),
+    quoteHash: text("quote_hash").notNull(),
+    status: citationStatusEnum("status").notNull().default("valid"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("citations_workspace_target_idx").on(table.workspaceId, table.targetKind, table.targetId),
+    index("citations_workspace_source_idx").on(table.workspaceId, table.sourceId),
+  ],
+);
+
+export interface CanvasViewport {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export const canvases = pgTable(
+  "canvases",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    description: text("description"),
+    viewportJson: jsonb("viewport_json")
+      .$type<CanvasViewport>()
+      .notNull()
+      .default({ x: 0, y: 0, zoom: 1 }),
+    revision: integer("revision").notNull().default(1),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    updatedBy: text("updated_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [
+    unique("canvases_workspace_id_id_uniq").on(table.workspaceId, table.id),
+    index("canvases_workspace_updated_idx").on(table.workspaceId, table.updatedAt),
+  ],
+);
+
+export const canvasElements = pgTable(
+  "canvas_elements",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    canvasId: uuid("canvas_id").notNull(),
+    elementKey: text("element_key").notNull(),
+    type: canvasElementTypeEnum("type").notNull(),
+    resourceKind: canvasResourceKindEnum("resource_kind"),
+    resourceId: uuid("resource_id"),
+    parentElementKey: text("parent_element_key"),
+    label: text("label").notNull(),
+    body: text("body"),
+    positionX: doublePrecision("position_x").notNull().default(0),
+    positionY: doublePrecision("position_y").notNull().default(0),
+    width: doublePrecision("width"),
+    height: doublePrecision("height"),
+    zIndex: integer("z_index").notNull().default(0),
+    styleJson: jsonb("style_json").$type<Record<string, string | number | boolean | null>>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("canvas_elements_canvas_key_uidx").on(table.canvasId, table.elementKey),
+    index("canvas_elements_workspace_canvas_idx").on(table.workspaceId, table.canvasId),
+    foreignKey({
+      columns: [table.workspaceId, table.canvasId],
+      foreignColumns: [canvases.workspaceId, canvases.id],
+      name: "canvas_elements_workspace_canvas_fk",
+    }).onDelete("cascade"),
+  ],
+);
+
+export const canvasEdges = pgTable(
+  "canvas_edges",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspaces.id, { onDelete: "cascade" }),
+    canvasId: uuid("canvas_id").notNull(),
+    edgeKey: text("edge_key").notNull(),
+    sourceElementKey: text("source_element_key").notNull(),
+    targetElementKey: text("target_element_key").notNull(),
+    label: text("label"),
+    relationKind: text("relation_kind").notNull().default("related_to"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("canvas_edges_canvas_key_uidx").on(table.canvasId, table.edgeKey),
+    index("canvas_edges_workspace_canvas_idx").on(table.workspaceId, table.canvasId),
+    foreignKey({
+      columns: [table.workspaceId, table.canvasId],
+      foreignColumns: [canvases.workspaceId, canvases.id],
+      name: "canvas_edges_workspace_canvas_fk",
+    }).onDelete("cascade"),
+  ],
+);
+
 export type WorkspaceRole = (typeof workspaceRoleEnum.enumValues)[number];
 export type SourceType = (typeof sourceTypeEnum.enumValues)[number];
 export type SourceStatus = (typeof sourceStatusEnum.enumValues)[number];
@@ -586,5 +816,9 @@ export type JobStage = (typeof jobStageEnum.enumValues)[number];
 export type JobStatus = (typeof jobStatusEnum.enumValues)[number];
 export type KnowledgeNodeKind = (typeof knowledgeNodeKindEnum.enumValues)[number];
 export type KnowledgeEdgeStatus = (typeof knowledgeEdgeStatusEnum.enumValues)[number];
+export type ContentTargetKind = (typeof contentTargetKindEnum.enumValues)[number];
+export type CitationStatus = (typeof citationStatusEnum.enumValues)[number];
+export type CanvasElementType = (typeof canvasElementTypeEnum.enumValues)[number];
+export type CanvasResourceKind = (typeof canvasResourceKindEnum.enumValues)[number];
 export type WorkspaceRow = typeof workspaces.$inferSelect;
 export type WorkspaceMemberRow = typeof workspaceMembers.$inferSelect;

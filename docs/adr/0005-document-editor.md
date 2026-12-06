@@ -1,7 +1,7 @@
 # ADR-0005: Editores (Notes e Documents), Versionamento e Exportação PDF 100% OSS
 
-- **Status:** Proposto (Fase 0 — implementação e validação na Fase 4)
-- **Data:** 2026-12-05
+- **Status:** Aceito (implementado e validado na Fase 4 — 06/12/2026)
+- **Data:** 2026-12-05 (aceito em 2026-12-06)
 - **Escopo:** Tiptap v3 OSS (MIT), modelo de documento versionado, autosave com concorrência otimista, citações rastreáveis, sugestões IA em diff e exportação PDF real sem plugins pagos nem Chromium serverless.
 
 ---
@@ -65,3 +65,17 @@ Avaliamos três alternativas gratuitas:
 
 - **Positivas:** Custo zero, 100% MIT, exportação PDF real com texto selecionável e referências verificadas dentro do limite de bundle da Vercel Hobby, além de proteção real contra perda de dados e conflitos de edição.
 - **Trade-offs:** Conversor Tiptap JSON → PDF AST exige testes unitários cuidadosos para cada tipo de bloco suportado, mas mantém desacoplamento total caso o renderizador PDF precise ser trocado no futuro.
+
+---
+
+## 5. Registro de Validação na Fase 4 (06/12/2026)
+
+- **Pacotes efetivamente instalados e verificados (100% MIT, zero Pro/Cloud):**
+  - `@tiptap/react@3.35.1`, `@tiptap/pm@3.35.1`, `@tiptap/starter-kit@3.35.1`, `@tiptap/extensions@3.35.1`, `@tiptap/extension-list@3.35.1`, `@tiptap/extension-table@3.35.1`, `@tiptap/extension-highlight@3.35.1`
+  - `@react-pdf/renderer@4.9.2` (compatibilidade nativa com React 19 + Next.js 16 confirmada via `serverExternalPackages: ["@react-pdf/renderer"]` e `outputFileTracingIncludes` em `next.config.ts`)
+  - `@xyflow/react@13.0.3` (Vertex Canvas)
+- **Refinamentos de engenharia e segurança consolidados:**
+  - Registro de fontes TTF locais `Geist` e `Geist Mono` (`node_modules/geist/dist/fonts/`) com `Font.registerHyphenationCallback((word) => [word])` para evitar hifenização inglesa em português e fallback seguro para `Helvetica`/`Courier`.
+  - `GET /api/workspaces/[workspaceId]/documents/[documentId]/export?format=pdf` mantido estritamente somente leitura (seguro para papel `viewer` e imune a CSRF); checkpoint pré-exportação acionado explicitamente via `POST .../versions` apenas quando o usuário possui permissão de escrita.
+  - Sugestões IA em diff (`POST .../ai-suggest`) utilizam cota diária atômica (`consumeDailyAiQuestionQuota`) antes do streaming, neutralizam delimitadores de prompt injection e aplicam texto aceito via `tr.insertText(...)` (texto plano estrito, zero parsing HTML).
+  - Validação automatizada de PDF real (`%PDF-`, acentuação pt-BR e seção `Referências`) comprovada via `unpdf` tanto em testes de integração quanto em E2E com PostgreSQL real.

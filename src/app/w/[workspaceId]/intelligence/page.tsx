@@ -1,10 +1,7 @@
-import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { getOptionalSession } from "@/server/auth/auth";
+import { getCachedSession, getCachedWorkspace } from "@/server/auth/request-context";
 import { getDb } from "@/server/db/client";
-import { createRequestId } from "@/server/security/errors";
 import { isDevDiagnosticsEnabled } from "@/server/security/diagnostics";
-import { requireWorkspaceAccess } from "@/server/security/workspace-guard";
 import { canEditWorkspace } from "@/modules/workspaces/domain/types";
 import { listWorkspaceSources } from "@/modules/sources/application/sources-service";
 import {
@@ -22,24 +19,15 @@ export default async function IntelligenceModulePage({
   params: Promise<{ workspaceId: string }>;
   searchParams: Promise<{ sourceId?: string }>;
 }) {
-  const user = await getOptionalSession(await headers());
+  const user = await getCachedSession();
   if (!user) redirect("/entrar");
 
   const { workspaceId } = await params;
   const sp = await searchParams;
+  const ctx = await getCachedWorkspace(workspaceId);
+  if (!ctx) notFound();
+
   const db = getDb();
-
-  let access;
-  try {
-    access = await requireWorkspaceAccess(db, {
-      userId: user.id,
-      workspaceId,
-      requestId: createRequestId(),
-    });
-  } catch {
-    notFound();
-  }
-
   const [readySources, aiSettings, conversations] = await Promise.all([
     listWorkspaceSources(db, { workspaceId, status: "ready" }),
     getWorkspaceAiSettingsDTO(db, { workspaceId, userId: user.id }),
@@ -52,7 +40,7 @@ export default async function IntelligenceModulePage({
   return (
     <IntelligenceView
       workspaceId={workspaceId}
-      canWrite={canEditWorkspace(access.role)}
+      canWrite={canEditWorkspace(ctx.workspace.role)}
       readySources={readySources}
       initialSelectedSourceIds={initialSelected}
       initialAiSettings={aiSettings}

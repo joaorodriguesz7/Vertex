@@ -63,18 +63,23 @@ export function getDb(): VertexDatabase {
 
   // Usa pg.Pool via TLS para Neon e Postgres padrão: suporta transações interativas
   // (db.transaction), FOR UPDATE SKIP LOCKED, pgvector e Better Auth sem limitações do neon-http.
-  const maxConnectionsRaw = Number.parseInt(process.env.VERTEX_DB_POOL_MAX ?? "5", 10);
+  const maxConnectionsRaw = Number.parseInt(process.env.VERTEX_DB_POOL_MAX ?? "8", 10);
   const maxConnections =
     Number.isFinite(maxConnectionsRaw) && maxConnectionsRaw >= 1 && maxConnectionsRaw <= 20
       ? maxConnectionsRaw
-      : 5;
+      : 8;
 
   cachedPool = new Pool({
     connectionString: normalizedUrl,
     ssl: isNeonUrl(normalizedUrl) ? { rejectUnauthorized: true } : undefined,
     max: maxConnections,
-    idleTimeoutMillis: 10000,
-    connectionTimeoutMillis: 15000,
+    idleTimeoutMillis: 60_000,
+    connectionTimeoutMillis: 15_000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10_000,
+  });
+  cachedPool.on("error", () => {
+    // Evita uncaughtException se o Neon reciclar conexão ociosa sob keepAlive; o Pool reconecta na próxima query
   });
   cachedConnectionString = normalizedUrl;
   cachedDb = drizzleNodePg(cachedPool, { schema });

@@ -18,18 +18,29 @@ export class AppError extends Error {
   readonly status: number;
   readonly code: AppErrorCode;
   readonly details?: Record<string, string[]>;
+  readonly meta?: Record<string, unknown>;
 
   constructor(
     status: number,
     code: AppErrorCode,
     message: string,
     details?: Record<string, string[]>,
+    meta?: Record<string, unknown>,
   ) {
     super(message);
     this.name = "AppError";
     this.status = status;
     this.code = code;
     this.details = details;
+    this.meta = meta;
+  }
+}
+
+export async function parseJsonBody(request: Request): Promise<unknown> {
+  try {
+    return await request.json();
+  } catch {
+    throw new AppError(400, "BAD_REQUEST", "Corpo JSON inválido ou malformado.");
   }
 }
 
@@ -60,6 +71,7 @@ export function toErrorResponse(error: unknown, requestId: string): NextResponse
           code: error.code,
           message: error.message,
           details: error.details,
+          ...(error.meta ? { meta: error.meta } : {}),
           requestId,
         },
       },

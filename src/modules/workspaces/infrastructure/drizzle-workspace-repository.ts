@@ -4,10 +4,17 @@ import type { VertexDatabase } from "@/server/db/client";
 import {
   aiResponseCache,
   auditLogs,
+  canvasEdges,
+  canvasElements,
+  canvases,
+  citations,
   concepts,
+  contentVersions,
   conversations,
+  documents,
   knowledgeEdges,
   knowledgeNodes,
+  notes,
   processingJobs,
   sourceChunks,
   sources,
@@ -300,6 +307,13 @@ export class DrizzleWorkspaceRepository implements WorkspaceRepository {
       await tx.delete(knowledgeEdges).where(eq(knowledgeEdges.workspaceId, params.workspaceId));
       await tx.delete(knowledgeNodes).where(eq(knowledgeNodes.workspaceId, params.workspaceId));
       await tx.delete(concepts).where(eq(concepts.workspaceId, params.workspaceId));
+      await tx.delete(canvasEdges).where(eq(canvasEdges.workspaceId, params.workspaceId));
+      await tx.delete(canvasElements).where(eq(canvasElements.workspaceId, params.workspaceId));
+      await tx.delete(canvases).where(eq(canvases.workspaceId, params.workspaceId));
+      await tx.delete(citations).where(eq(citations.workspaceId, params.workspaceId));
+      await tx.delete(contentVersions).where(eq(contentVersions.workspaceId, params.workspaceId));
+      await tx.delete(notes).where(eq(notes.workspaceId, params.workspaceId));
+      await tx.delete(documents).where(eq(documents.workspaceId, params.workspaceId));
       await tx
         .update(sources)
         .set({ deletedAt: now, updatedAt: now })

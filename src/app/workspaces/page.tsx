@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { headers } from "next/headers";
-import { getOptionalSession, isAuthConfigured } from "@/server/auth/auth";
+import { isAuthConfigured } from "@/server/auth/auth";
+import { getCachedSession } from "@/server/auth/request-context";
 import { getDb } from "@/server/db/client";
 import { isDevDiagnosticsEnabled } from "@/server/security/diagnostics";
 import { DrizzleWorkspaceRepository } from "@/modules/workspaces/infrastructure/drizzle-workspace-repository";
@@ -45,7 +45,7 @@ export default async function WorkspacesPage() {
     );
   }
 
-  const user = await getOptionalSession(await headers());
+  const user = await getCachedSession();
   if (!user) {
     redirect("/entrar");
   }
@@ -53,5 +53,11 @@ export default async function WorkspacesPage() {
   const repo = new DrizzleWorkspaceRepository(getDb());
   const initialWorkspaces = await listUserWorkspacesUseCase(repo, { userId: user.id });
 
-  return <WorkspacesView userName={user.name} initialWorkspaces={initialWorkspaces} />;
+  return (
+    <WorkspacesView
+      userId={user.id}
+      userName={user.name}
+      initialWorkspaces={initialWorkspaces}
+    />
+  );
 }

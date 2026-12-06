@@ -3,7 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { ArrowLeft, Check, Copy, FileText, Layers, Orbit } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, Check, Copy, FileText, Layers, Orbit, StickyNote } from "lucide-react";
 import type { SourceChunkDTO, SourceDTO } from "@/modules/sources/domain/types";
 import { Button } from "@/design-system/primitives/button";
 import { Badge, EmptyState, Skeleton } from "@/design-system/primitives/states";
@@ -33,12 +34,43 @@ export function SourceReaderView({
   initialPage = 1,
   openedFromGraph = false,
 }: SourceReaderViewProps) {
+  const router = useRouter();
   const isPdf = source.type === "pdf";
   const [viewMode, setViewMode] = React.useState<"pdf" | "chunks">(
     isPdf && !initialChunkId ? "pdf" : "chunks",
   );
   const [activePage, setActivePage] = React.useState<number>(initialPage);
   const [copiedId, setCopiedId] = React.useState<string | null>(null);
+  const [creatingNoteChunkId, setCreatingNoteChunkId] = React.useState<string | null>(null);
+
+  const createLinkedNoteFromChunk = async (chunk: SourceChunkDTO) => {
+    setCreatingNoteChunkId(chunk.id);
+    try {
+      const res = await fetch(`/api/workspaces/${workspaceId}/notes`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          title: `Nota — ${source.title} (p. ${chunk.pageStart})`.slice(0, 170),
+          initialCitation: {
+            sourceId: source.id,
+            sourceVersionId: source.activeVersionId ?? null,
+            chunkId: chunk.id,
+            sourceTitle: source.title,
+            pageStart: chunk.pageStart,
+            pageEnd: chunk.pageEnd,
+            excerpt: chunk.text.slice(0, 500),
+            quoteHash: "",
+          },
+        }),
+      });
+      const json = (await res.json()) as { data?: { id: string } };
+      if (res.ok && json.data?.id) {
+        router.push(`/w/${workspaceId}/notes?noteId=${json.data.id}`);
+      }
+    } finally {
+      setCreatingNoteChunkId(null);
+    }
+  };
 
   React.useEffect(() => {
     if (!initialChunkId) return;
@@ -222,6 +254,16 @@ export function SourceReaderView({
                           Ver pág. {chunk.pageStart}
                         </Button>
                       ) : null}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={creatingNoteChunkId === chunk.id}
+                        onClick={() => void createLinkedNoteFromChunk(chunk)}
+                        className="h-7 px-2 text-xs text-action"
+                      >
+                        <StickyNote className="h-3.5 w-3.5" aria-hidden="true" />
+                        {creatingNoteChunkId === chunk.id ? "Criando..." : "Criar nota"}
+                      </Button>
                       <Button
                         variant="ghost"
                         size="sm"

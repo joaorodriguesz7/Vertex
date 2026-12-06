@@ -76,12 +76,19 @@ export function KnowledgeUniverseScene({
   );
   const telemetryRef = React.useRef<FrameTelemetryCollector>(new FrameTelemetryCollector(240));
   const lastTelemetryEmitRef = React.useRef<number>(0);
+  const warmupUntilRef = React.useRef<number>(0);
+  const lastActiveFrameAtRef = React.useRef<number>(0);
 
-  // Reinicia amostras ao trocar de perfil ou snapshot
+  // Reinicia amostras ao trocar de perfil ou snapshot e garante janela inicial de estabilização (~1.4s)
   React.useEffect(() => {
     governorRef.current.reset(activeQualityProfile);
     telemetryRef.current.resetSamples();
-  }, [activeQualityProfile, snapshot.revision]);
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    warmupUntilRef.current = now + 1400;
+    lastTelemetryEmitRef.current = 0;
+    lastActiveFrameAtRef.current = now;
+    invalidate();
+  }, [activeQualityProfile, snapshot.revision, invalidate]);
 
   // Expõe telemetria somente-leitura para auditoria e benchmarks em hardware real
   React.useEffect(() => {
@@ -117,22 +124,50 @@ export function KnowledgeUniverseScene({
     pathNodeIds,
   ]);
 
+  // Em estado ocioso (overview sem interação/voo/foco), evita loop contínuo de 60 FPS na GPU integrada.
+  // Perfis High/Ultra mantêm deriva atmosférica suave em cadência baixa (~6 FPS) sem saturar GPU nem distorcer telemetria.
+  const needsContinuousRender =
+    cameraState === "flying" ||
+    cameraState === "returning" ||
+    (!reducedMotion && (Boolean(selectedNodeId) || Boolean(hoveredNodeId) || pathEdgeIds.size > 0));
+
+  React.useEffect(() => {
+    if (reducedMotion || needsContinuousRender) return;
+    if (effectiveProfile.particleMultiplier <= 0) return;
+    if (effectiveProfile.id !== "high" && effectiveProfile.id !== "ultra") return;
+
+    const timer = window.setInterval(() => {
+      if (!document.hidden) {
+        invalidate();
+      }
+    }, 180);
+
+    return () => window.clearInterval(timer);
+  }, [reducedMotion, needsContinuousRender, effectiveProfile.id, effectiveProfile.particleMultiplier, invalidate]);
+
   // Telemetria real + Governador adaptativo (executa sem setState a cada frame)
   useFrame((_, delta) => {
     if (typeof document !== "undefined" && document.hidden) return;
 
+    const now = performance.now();
+    const inWarmup = now < warmupUntilRef.current;
+    const isActiveMotion = needsContinuousRender || inWarmup || now - lastActiveFrameAtRef.current < 90;
     const deltaMs = delta * 1000;
-    telemetryRef.current.recordFrame(deltaMs);
 
-    if (qualityPreference === "auto") {
-      const step = governorRef.current.recordFrame(deltaMs);
-      if (step.changed) {
-        setActiveQualityProfile(step.profile);
+    // Evita que pausas em modo ocioso distorçam frame time ou forcem downgrade indevido de qualidade
+    if (isActiveMotion && deltaMs <= 120) {
+      telemetryRef.current.recordFrame(deltaMs);
+
+      if (qualityPreference === "auto") {
+        const step = governorRef.current.recordFrame(deltaMs);
+        if (step.changed) {
+          setActiveQualityProfile(step.profile);
+        }
       }
     }
+    lastActiveFrameAtRef.current = now;
 
-    const now = performance.now();
-    if (now - lastTelemetryEmitRef.current >= 450) {
+    if (lastTelemetryEmitRef.current === 0 || now - lastTelemetryEmitRef.current >= 450) {
       lastTelemetryEmitRef.current = now;
       const pose = getPoseRef.current();
       const info = gl.info;
@@ -162,12 +197,8 @@ export function KnowledgeUniverseScene({
       onTelemetryUpdate?.(snap);
     }
 
-    // Se há animação ativa (voo, partículas ou pulso de foco sem reduced-motion), mantém cadência contínua
-    if (
-      cameraState === "flying" ||
-      cameraState === "returning" ||
-      (!reducedMotion && (effectiveProfile.particleMultiplier > 0 || Boolean(selectedNodeId) || pathEdgeIds.size > 0))
-    ) {
+    // Cadência contínua apenas durante voo, foco/hover/caminho ativo ou janela breve de aquecimento
+    if (needsContinuousRender || inWarmup) {
       invalidate();
     }
   });

@@ -39,21 +39,21 @@ const MODULES = [
   },
   {
     name: "Vertex Notes",
-    phase: "Fase 4",
+    phase: "Ativo",
     icon: StickyNote,
     summary:
       "Editor em blocos com links internos, citações vinculadas, autosave com controle de concorrência e histórico.",
   },
   {
     name: "Vertex Documents",
-    phase: "Fase 4",
+    phase: "Ativo",
     icon: FileText,
     summary:
       "Produção editorial contínua com referências rastreáveis, sugestões revisáveis em diff e exportação PDF real.",
   },
   {
     name: "Vertex Canvas",
-    phase: "Fase 4",
+    phase: "Ativo",
     icon: LayoutGrid,
     summary:
       "Espaço virtual infinito para organizar recursos reais, conectores e agrupamentos com persistência e undo/redo.",

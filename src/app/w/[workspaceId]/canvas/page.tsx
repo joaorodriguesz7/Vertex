@@ -1,22 +1,56 @@
-import { ModulePhaseNotice } from "@/modules/workspaces/ui/module-phase-notice";
+import { notFound, redirect } from "next/navigation";
+import { getCachedSession, getCachedWorkspace } from "@/server/auth/request-context";
+import { getDb } from "@/server/db/client";
+import { canEditWorkspace } from "@/modules/workspaces/domain/types";
+import {
+  getWorkspaceCanvasDetail,
+  listWorkspaceCanvases,
+} from "@/modules/canvas/application/canvas-service";
+import { CanvasWorkspaceView } from "@/modules/canvas/ui/canvas-workspace-view";
+
+export const dynamic = "force-dynamic";
 
 export default async function CanvasModulePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ workspaceId: string }>;
+  searchParams: Promise<{ canvasId?: string }>;
 }) {
+  const user = await getCachedSession();
+  if (!user) redirect("/entrar");
+
   const { workspaceId } = await params;
+  const sp = await searchParams;
+  const ctx = await getCachedWorkspace(workspaceId);
+  if (!ctx) notFound();
+
+  const db = getDb();
+  const initialCanvases = await listWorkspaceCanvases(db, { workspaceId });
+
+  const targetId =
+    sp.canvasId && initialCanvases.some((c) => c.id === sp.canvasId)
+      ? sp.canvasId
+      : initialCanvases[0]?.id ?? null;
+
+  let initialActiveCanvas = null;
+  if (targetId) {
+    try {
+      initialActiveCanvas = await getWorkspaceCanvasDetail(db, {
+        workspaceId,
+        canvasId: targetId,
+      });
+    } catch {
+      initialActiveCanvas = null;
+    }
+  }
+
   return (
-    <ModulePhaseNotice
+    <CanvasWorkspaceView
       workspaceId={workspaceId}
-      moduleName="Vertex Canvas"
-      phaseLabel="Fase 4 — Content Studio"
-      summary="O espaço infinito para organização visual de fontes, notas e documentos reais entra na Fase 4."
-      deliverables={[
-        "Canvas infinito em @xyflow/react OSS (MIT) com pan/zoom fluido e gestos de toque.",
-        "Cards vinculados a recursos reais do workspace, conectores tipados e agrupamento.",
-        "Persistência em lote no PostgreSQL e histórico completo de desfazer/refazer (undo/redo).",
-      ]}
+      canWrite={canEditWorkspace(ctx.workspace.role)}
+      initialCanvases={initialCanvases}
+      initialActiveCanvas={initialActiveCanvas}
     />
   );
 }

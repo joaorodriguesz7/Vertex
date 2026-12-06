@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { signOut } from "@/lib/auth-client";
 import { clearAllGraphReturnPoses } from "@/engines/spatial-3d/camera/pose-storage";
+import { clearAllLocalDrafts } from "@/lib/local-drafts";
 import type { WorkspaceDTO } from "@/modules/workspaces/domain/types";
 import { Button } from "@/design-system/primitives/button";
 import { Input, Textarea } from "@/design-system/primitives/input";
@@ -24,6 +25,7 @@ import { VertexWordmark } from "@/design-system/primitives/wordmark";
 import { ThemeToggle } from "@/design-system/patterns/theme-toggle";
 
 interface WorkspacesViewProps {
+  userId: string;
   userName: string;
   initialWorkspaces: WorkspaceDTO[];
 }
@@ -40,7 +42,7 @@ async function fetchWorkspaces(query: string): Promise<WorkspaceDTO[]> {
   return json.data ?? [];
 }
 
-export function WorkspacesView({ userName, initialWorkspaces }: WorkspacesViewProps) {
+export function WorkspacesView({ userId, userName, initialWorkspaces }: WorkspacesViewProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [search, setSearch] = React.useState("");
@@ -54,7 +56,7 @@ export function WorkspacesView({ userName, initialWorkspaces }: WorkspacesViewPr
   const [signingOut, setSigningOut] = React.useState(false);
 
   const workspacesQuery = useQuery({
-    queryKey: ["workspaces", search],
+    queryKey: ["workspaces", userId, search],
     queryFn: () => fetchWorkspaces(search),
     initialData: search.trim() === "" ? initialWorkspaces : undefined,
   });
@@ -143,10 +145,16 @@ export function WorkspacesView({ userName, initialWorkspaces }: WorkspacesViewPr
     setSigningOut(true);
     try {
       clearAllGraphReturnPoses();
+      clearAllLocalDrafts();
+      queryClient.clear();
       await signOut();
+      clearAllLocalDrafts();
+      queryClient.clear();
       router.push("/entrar");
       router.refresh();
     } finally {
+      clearAllLocalDrafts();
+      queryClient.clear();
       setSigningOut(false);
     }
   };

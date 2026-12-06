@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, ArrowRight } from "lucide-react";
 import { signIn, signUp } from "@/lib/auth-client";
 import { Button } from "@/design-system/primitives/button";
@@ -78,6 +79,7 @@ export function AuthForm({
   showDevDiagnostics = false,
 }: AuthFormProps) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -140,6 +142,7 @@ export function AuthForm({
         }
       }
 
+      queryClient.clear();
       router.push("/workspaces");
       router.refresh();
     } catch {

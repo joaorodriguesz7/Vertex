@@ -147,14 +147,24 @@ export function GraphInspector({
         </div>
 
         <div className="flex flex-wrap gap-1.5">
-          {node.kind === "source" && node.href ? (
+          {node.href ? (
             <Link
-              href={`${node.href}?from=graph&nodeId=${encodeURIComponent(node.id)}`}
+              href={
+                node.kind === "source"
+                  ? `${node.href}?from=graph&nodeId=${encodeURIComponent(node.id)}`
+                  : `${node.href}&from=graph&nodeId=${encodeURIComponent(node.id)}`
+              }
               onClick={onBeforeNavigateToSource}
               className="inline-flex min-h-[34px] items-center gap-1.5 rounded-[var(--radius-control)] bg-[#8EB7FF] px-3 py-1.5 text-xs font-medium text-[#0F172A] transition-colors hover:bg-[#A8C8FF]"
             >
               <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-              Abrir no leitor
+              {node.kind === "source"
+                ? "Abrir no leitor"
+                : node.kind === "note"
+                  ? "Abrir nota"
+                  : node.kind === "document"
+                    ? "Abrir documento"
+                    : "Abrir canvas"}
               <ExternalLink className="h-3 w-3" aria-hidden="true" />
             </Link>
           ) : null}

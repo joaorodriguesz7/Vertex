@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import { and, count, eq, isNull } from "drizzle-orm";
 import {
   ArrowRight,
   BookOpen,
@@ -11,46 +11,71 @@ import {
   Sparkles,
   StickyNote,
 } from "lucide-react";
-import { getOptionalSession } from "@/server/auth/auth";
-import { getDb } from "@/server/db/client";
-import { createRequestId } from "@/server/security/errors";
-import { DrizzleWorkspaceRepository } from "@/modules/workspaces/infrastructure/drizzle-workspace-repository";
-import { getWorkspaceUseCase } from "@/modules/workspaces/application/use-cases";
+import { getCachedSession, getCachedWorkspace } from "@/server/auth/request-context";
+import { getDb, schema } from "@/server/db/client";
 import { listWorkspaceSources } from "@/modules/sources/application/sources-service";
-import { getWorkspaceGraphSnapshot } from "@/modules/graph/application/graph-service";
 import { Badge } from "@/design-system/primitives/states";
 import { Button } from "@/design-system/primitives/button";
+
+export const dynamic = "force-dynamic";
 
 export default async function WorkspaceOverviewPage({
   params,
 }: {
   params: Promise<{ workspaceId: string }>;
 }) {
-  const user = await getOptionalSession(await headers());
+  const user = await getCachedSession();
   if (!user) {
     redirect("/entrar");
   }
 
   const { workspaceId } = await params;
-  const db = getDb();
-  const repo = new DrizzleWorkspaceRepository(db);
-
-  let workspace;
-  try {
-    workspace = await getWorkspaceUseCase(repo, {
-      userId: user.id,
-      workspaceId,
-      requestId: createRequestId(),
-    });
-  } catch {
+  const ctx = await getCachedWorkspace(workspaceId);
+  if (!ctx) {
     notFound();
   }
+  const { workspace } = ctx;
+  const db = getDb();
 
-  const [recentSources, graphSnapshot] = await Promise.all([
-    listWorkspaceSources(db, { workspaceId: workspace.id }),
-    getWorkspaceGraphSnapshot(db, { workspaceId: workspace.id }),
-  ]);
+  const [recentSources, nodeCountRows, edgeCountRows, noteCountRows, docCountRows, canvasCountRows] =
+    await Promise.all([
+      listWorkspaceSources(db, { workspaceId: workspace.id }),
+      db
+        .select({ total: count() })
+        .from(schema.knowledgeNodes)
+        .where(eq(schema.knowledgeNodes.workspaceId, workspace.id)),
+      db
+        .select({ total: count() })
+        .from(schema.knowledgeEdges)
+        .where(
+          and(
+            eq(schema.knowledgeEdges.workspaceId, workspace.id),
+            eq(schema.knowledgeEdges.status, "confirmed"),
+          ),
+        ),
+      db
+        .select({ total: count() })
+        .from(schema.notes)
+        .where(and(eq(schema.notes.workspaceId, workspace.id), isNull(schema.notes.deletedAt))),
+      db
+        .select({ total: count() })
+        .from(schema.documents)
+        .where(
+          and(eq(schema.documents.workspaceId, workspace.id), isNull(schema.documents.deletedAt)),
+        ),
+      db
+        .select({ total: count() })
+        .from(schema.canvases)
+        .where(
+          and(eq(schema.canvases.workspaceId, workspace.id), isNull(schema.canvases.deletedAt)),
+        ),
+    ]);
   const readyCount = recentSources.filter((s) => s.status === "ready").length;
+  const totalGraphNodes = Number(nodeCountRows[0]?.total ?? 0);
+  const totalGraphEdges = Number(edgeCountRows[0]?.total ?? 0);
+  const totalNotes = Number(noteCountRows[0]?.total ?? 0);
+  const totalDocs = Number(docCountRows[0]?.total ?? 0);
+  const totalCanvases = Number(canvasCountRows[0]?.total ?? 0);
 
   const modules = [
     {
@@ -74,31 +99,31 @@ export default async function WorkspaceOverviewPage({
       name: "Graph 3D",
       phase: "Ativo",
       active: true,
-      description: `${graphSnapshot.stats.totalNodes} nó(s) e ${graphSnapshot.stats.totalEdges} relação(ões) no universo WebGL2.`,
+      description: `${totalGraphNodes} nó(s) e ${totalGraphEdges} relação(ões) confirmadas no universo WebGL2.`,
       icon: Orbit,
     },
     {
       href: `/w/${workspace.id}/notes`,
       name: "Notas",
-      phase: "Fase 4",
-      active: false,
-      description: "Editor em blocos com links internos, citações, autosave e versões.",
+      phase: "Ativo",
+      active: true,
+      description: `${totalNotes} nota(s) em blocos com citações verificáveis, links internos e versões.`,
       icon: StickyNote,
     },
     {
       href: `/w/${workspace.id}/documents`,
       name: "Documentos",
-      phase: "Fase 4",
-      active: false,
-      description: "Produção editorial contínua com referências e exportação PDF real.",
+      phase: "Ativo",
+      active: true,
+      description: `${totalDocs} documento(s) editorial(is) com referências, diff IA e exportação PDF real.`,
       icon: FileText,
     },
     {
       href: `/w/${workspace.id}/canvas`,
       name: "Canvas",
-      phase: "Fase 4",
-      active: false,
-      description: "Espaço infinito com cards de recursos reais, conectores e agrupamentos.",
+      phase: "Ativo",
+      active: true,
+      description: `${totalCanvases} quadro(s) infinito(s) com cards reais, conectores e undo/redo.`,
       icon: LayoutGrid,
     },
   ];
@@ -138,7 +163,7 @@ export default async function WorkspaceOverviewPage({
             Módulos do workspace
           </h2>
           <span className="font-mono text-[11px] text-fg-muted">
-            Fase 3 — Spatial Intelligence ativo
+            Fase 4 — Content Studio &amp; Spatial Intelligence ativos
           </span>
         </div>
 

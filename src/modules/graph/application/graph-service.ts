@@ -3,9 +3,12 @@ import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { VertexDatabase } from "@/server/db/client";
 import {
   auditLogs,
+  canvases,
   concepts,
+  documents,
   knowledgeEdges,
   knowledgeNodes,
+  notes,
   sourceChunks,
   sources,
   type KnowledgeEdgeStatus,
@@ -38,6 +41,9 @@ const CLUSTER_LABEL_MAP: Record<string, string> = {
   pasted_text: "Textos Colados",
   conceitos: "Conceitos do Workspace",
   descoberta: "Conceitos Extraídos",
+  notas: "Notas",
+  documentos: "Documentos Editoriais",
+  canvas: "Canvas Espacial",
   geral: "Geral",
 };
 
@@ -72,51 +78,87 @@ export async function getWorkspaceGraphSnapshot(
 ): Promise<GraphSnapshot> {
   const includeRejected = params.includeRejected ?? false;
 
-  const [nodeRows, edgeRows, sourceRows, conceptRows, chunkCountRows] = await Promise.all([
-    db
-      .select()
-      .from(knowledgeNodes)
-      .where(eq(knowledgeNodes.workspaceId, params.workspaceId))
-      .orderBy(asc(knowledgeNodes.createdAt), asc(knowledgeNodes.id)),
-    db
-      .select()
-      .from(knowledgeEdges)
-      .where(eq(knowledgeEdges.workspaceId, params.workspaceId))
-      .orderBy(asc(knowledgeEdges.createdAt), asc(knowledgeEdges.id)),
-    db
-      .select({
-        id: sources.id,
-        title: sources.title,
-        type: sources.type,
-        status: sources.status,
-        pageCount: sources.pageCount,
-        updatedAt: sources.updatedAt,
-      })
-      .from(sources)
-      .where(and(eq(sources.workspaceId, params.workspaceId), isNull(sources.deletedAt))),
-    db
-      .select()
-      .from(concepts)
-      .where(eq(concepts.workspaceId, params.workspaceId)),
-    db
-      .select({
-        sourceId: sourceChunks.sourceId,
-        count: sql<number>`COUNT(*)::int`,
-      })
-      .from(sourceChunks)
-      .where(eq(sourceChunks.workspaceId, params.workspaceId))
-      .groupBy(sourceChunks.sourceId),
-  ]);
+  const [nodeRows, edgeRows, sourceRows, conceptRows, chunkCountRows, noteRows, documentRows, canvasRows] =
+    await Promise.all([
+      db
+        .select()
+        .from(knowledgeNodes)
+        .where(eq(knowledgeNodes.workspaceId, params.workspaceId))
+        .orderBy(asc(knowledgeNodes.createdAt), asc(knowledgeNodes.id)),
+      db
+        .select()
+        .from(knowledgeEdges)
+        .where(eq(knowledgeEdges.workspaceId, params.workspaceId))
+        .orderBy(asc(knowledgeEdges.createdAt), asc(knowledgeEdges.id)),
+      db
+        .select({
+          id: sources.id,
+          title: sources.title,
+          type: sources.type,
+          status: sources.status,
+          pageCount: sources.pageCount,
+          updatedAt: sources.updatedAt,
+        })
+        .from(sources)
+        .where(and(eq(sources.workspaceId, params.workspaceId), isNull(sources.deletedAt))),
+      db
+        .select()
+        .from(concepts)
+        .where(eq(concepts.workspaceId, params.workspaceId)),
+      db
+        .select({
+          sourceId: sourceChunks.sourceId,
+          count: sql<number>`COUNT(*)::int`,
+        })
+        .from(sourceChunks)
+        .where(eq(sourceChunks.workspaceId, params.workspaceId))
+        .groupBy(sourceChunks.sourceId),
+      db
+        .select({
+          id: notes.id,
+          title: notes.title,
+          plainText: notes.plainText,
+          revision: notes.revision,
+          updatedAt: notes.updatedAt,
+        })
+        .from(notes)
+        .where(and(eq(notes.workspaceId, params.workspaceId), isNull(notes.deletedAt))),
+      db
+        .select({
+          id: documents.id,
+          title: documents.title,
+          subtitle: documents.subtitle,
+          plainText: documents.plainText,
+          revision: documents.revision,
+          updatedAt: documents.updatedAt,
+        })
+        .from(documents)
+        .where(and(eq(documents.workspaceId, params.workspaceId), isNull(documents.deletedAt))),
+      db
+        .select({
+          id: canvases.id,
+          title: canvases.title,
+          description: canvases.description,
+          revision: canvases.revision,
+          updatedAt: canvases.updatedAt,
+        })
+        .from(canvases)
+        .where(and(eq(canvases.workspaceId, params.workspaceId), isNull(canvases.deletedAt))),
+    ]);
 
   const sourceMap = new Map(sourceRows.map((s) => [s.id, s]));
   const conceptMap = new Map(conceptRows.map((c) => [c.id, c]));
   const chunkCountMap = new Map(chunkCountRows.map((r) => [r.sourceId, Number(r.count)]));
+  const noteMap = new Map(noteRows.map((n) => [n.id, n]));
+  const documentMap = new Map(documentRows.map((d) => [d.id, d]));
+  const canvasMap = new Map(canvasRows.map((c) => [c.id, c]));
 
-  // Filtra nós órfãos de fontes excluídas (integridade defensiva)
+  // Filtra nós órfãos de recursos excluídos (integridade defensiva)
   const validNodeRows = nodeRows.filter((row) => {
-    if (row.kind === "source") {
-      return sourceMap.has(row.resourceId);
-    }
+    if (row.kind === "source") return sourceMap.has(row.resourceId);
+    if (row.kind === "note") return noteMap.has(row.resourceId);
+    if (row.kind === "document") return documentMap.has(row.resourceId);
+    if (row.kind === "canvas") return canvasMap.has(row.resourceId);
     return true;
   });
 
@@ -251,6 +293,70 @@ export async function getWorkspaceGraphSnapshot(
         },
         href: null,
         updatedAt: (concept?.updatedAt ?? row.updatedAt).toISOString(),
+      };
+    }
+
+    if (row.kind === "note") {
+      const note = noteMap.get(row.resourceId);
+      const snippet = note?.plainText.trim() ?? "";
+      return {
+        id: row.id,
+        kind: row.kind,
+        label: note?.title ?? row.label,
+        resourceId: row.resourceId,
+        clusterId: cluster.id,
+        clusterLabel: cluster.label,
+        degree,
+        centrality,
+        summary: snippet
+          ? snippet.length > 160
+            ? `${snippet.slice(0, 157).trimEnd()}...`
+            : snippet
+          : "Nota do Content Studio vinculada ao workspace.",
+        metadata: { revision: note?.revision ?? 1 },
+        href: `/w/${params.workspaceId}/notes?noteId=${row.resourceId}`,
+        updatedAt: (note?.updatedAt ?? row.updatedAt).toISOString(),
+      };
+    }
+
+    if (row.kind === "document") {
+      const doc = documentMap.get(row.resourceId);
+      const snippet = doc?.subtitle?.trim() || doc?.plainText.trim() || "";
+      return {
+        id: row.id,
+        kind: row.kind,
+        label: doc?.title ?? row.label,
+        resourceId: row.resourceId,
+        clusterId: cluster.id,
+        clusterLabel: cluster.label,
+        degree,
+        centrality,
+        summary: snippet
+          ? snippet.length > 160
+            ? `${snippet.slice(0, 157).trimEnd()}...`
+            : snippet
+          : "Documento editorial do Content Studio.",
+        metadata: { revision: doc?.revision ?? 1 },
+        href: `/w/${params.workspaceId}/documents?documentId=${row.resourceId}`,
+        updatedAt: (doc?.updatedAt ?? row.updatedAt).toISOString(),
+      };
+    }
+
+    if (row.kind === "canvas") {
+      const canvas = canvasMap.get(row.resourceId);
+      return {
+        id: row.id,
+        kind: row.kind,
+        label: canvas?.title ?? row.label,
+        resourceId: row.resourceId,
+        clusterId: cluster.id,
+        clusterLabel: cluster.label,
+        degree,
+        centrality,
+        summary: canvas?.description ?? "Canvas espacial com cards e conectores reais do workspace.",
+        metadata: { revision: canvas?.revision ?? 1 },
+        href: `/w/${params.workspaceId}/canvas?canvasId=${row.resourceId}`,
+        updatedAt: (canvas?.updatedAt ?? row.updatedAt).toISOString(),
       };
     }
 
