@@ -66,7 +66,14 @@ async function streamToUint8Array(stream: ReadableStream<Uint8Array>): Promise<U
 export class VercelBlobPrivateStorage implements PrivateBlobStorage {
   readonly mode = "vercel-blob" as const;
 
-  constructor(private readonly token: string) {}
+  constructor(private readonly auth: { token?: string; storeId?: string }) {}
+
+  private authOptions(): { token?: string; storeId?: string } {
+    if (this.auth.token) {
+      return { token: this.auth.token };
+    }
+    return this.auth.storeId ? { storeId: this.auth.storeId } : {};
+  }
 
   async putPrivate(
     blobKey: string,
@@ -79,7 +86,7 @@ export class VercelBlobPrivateStorage implements PrivateBlobStorage {
       addRandomSuffix: false,
       allowOverwrite: true,
       contentType,
-      token: this.token,
+      ...this.authOptions(),
     });
     return { blobKey: result.pathname, sizeBytes: bytes.byteLength };
   }
@@ -87,7 +94,7 @@ export class VercelBlobPrivateStorage implements PrivateBlobStorage {
   async headPrivate(blobKey: string): Promise<PrivateBlobHead | null> {
     const safeKey = assertSafeBlobKey(blobKey);
     try {
-      const meta = await vercelBlobHead(safeKey, { token: this.token });
+      const meta = await vercelBlobHead(safeKey, this.authOptions());
       return { sizeBytes: meta.size, contentType: meta.contentType };
     } catch {
       return null;
@@ -99,7 +106,7 @@ export class VercelBlobPrivateStorage implements PrivateBlobStorage {
     const result = await vercelBlobGet(safeKey, {
       access: "private",
       useCache: false,
-      token: this.token,
+      ...this.authOptions(),
     });
     if (!result || result.statusCode !== 200 || !result.stream) {
       return null;
@@ -127,7 +134,7 @@ export class VercelBlobPrivateStorage implements PrivateBlobStorage {
   async deletePrivate(blobKey: string): Promise<void> {
     const safeKey = assertSafeBlobKey(blobKey);
     try {
-      await del(safeKey, { token: this.token });
+      await del(safeKey, this.authOptions());
     } catch {
       // ignora se já removido
     }
@@ -269,25 +276,41 @@ export class MemoryPrivateBlobStorage implements PrivateBlobStorage {
   }
 }
 
-export function isVercelBlobConfigured(): boolean {
+export function hasVercelBlobReadWriteToken(): boolean {
   return Boolean(process.env.BLOB_READ_WRITE_TOKEN?.trim());
+}
+
+export function hasVercelBlobOidcStore(): boolean {
+  const storeId = process.env.BLOB_STORE_ID?.trim();
+  if (!storeId) return false;
+  return (
+    process.env.VERCEL === "1" ||
+    process.env.VERCEL === "true" ||
+    Boolean(process.env.VERCEL_OIDC_TOKEN?.trim())
+  );
+}
+
+export function isVercelBlobConfigured(): boolean {
+  return hasVercelBlobReadWriteToken() || hasVercelBlobOidcStore();
 }
 
 export function isPrivateFileUploadAvailable(): boolean {
   if (isVercelBlobConfigured()) return true;
-  if (!isLocalTestModeAllowed()) return false;
-  return process.env.NODE_ENV !== "production" || process.env.VERTEX_ALLOW_LOCAL_BLOB === "1";
+  // Em ambiente estritamente local (dev ou next start em localhost/127.0.0.1 fora da Vercel),
+  // o adaptador privado local (.local-blobs) fica disponível sem exigir flag manual.
+  return isLocalTestModeAllowed();
 }
 
 export function getOptionalPrivateBlobStorage(): PrivateBlobStorage | null {
   const token = process.env.BLOB_READ_WRITE_TOKEN?.trim();
   if (token) {
-    return new VercelBlobPrivateStorage(token);
+    return new VercelBlobPrivateStorage({ token });
   }
-  if (
-    isLocalTestModeAllowed() &&
-    (process.env.NODE_ENV !== "production" || process.env.VERTEX_ALLOW_LOCAL_BLOB === "1")
-  ) {
+  const storeId = process.env.BLOB_STORE_ID?.trim();
+  if (storeId && hasVercelBlobOidcStore()) {
+    return new VercelBlobPrivateStorage({ storeId });
+  }
+  if (isLocalTestModeAllowed()) {
     return new LocalFilesystemPrivateStorage();
   }
   return null;
@@ -303,7 +326,7 @@ export function getPrivateBlobStorage(): PrivateBlobStorage {
     "SERVICE_UNAVAILABLE",
     formatUserSafeMessage(
       "O armazenamento privado de arquivos está temporariamente indisponível. Fontes de texto colado continuam operacionais.",
-      "BLOB_READ_WRITE_TOKEN não configurada em produção",
+      "BLOB_READ_WRITE_TOKEN ou BLOB_STORE_ID (Vercel Blob) não configurados em produção",
     ),
   );
 }

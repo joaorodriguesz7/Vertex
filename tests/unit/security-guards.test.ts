@@ -1,6 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { assertSameOrigin } from "@/server/security/origin-guard";
 import { AppError, createRequestId, toErrorResponse } from "@/server/security/errors";
+import {
+  hasVercelBlobOidcStore,
+  hasVercelBlobReadWriteToken,
+  isPrivateFileUploadAvailable,
+  isVercelBlobConfigured,
+} from "@/server/storage/private-blob";
 import {
   createWorkspaceSchema,
   slugifyWorkspaceName,
@@ -54,5 +60,59 @@ describe("Security Guards & Domain Validation", () => {
       description: null,
     });
     expect(() => updateWorkspaceSchema.parse({})).toThrow();
+  });
+
+  describe("Private Blob Storage availability guards", () => {
+    const originalEnv = {
+      NODE_ENV: process.env.NODE_ENV,
+      VERCEL: process.env.VERCEL,
+      BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
+      BLOB_READ_WRITE_TOKEN: process.env.BLOB_READ_WRITE_TOKEN,
+      BLOB_STORE_ID: process.env.BLOB_STORE_ID,
+      VERCEL_OIDC_TOKEN: process.env.VERCEL_OIDC_TOKEN,
+    };
+
+    afterEach(() => {
+      const env = process.env as Record<string, string | undefined>;
+      for (const [k, v] of Object.entries(originalEnv)) {
+        if (v === undefined) delete env[k];
+        else env[k] = v;
+      }
+    });
+
+    it("bloqueia upload local na Vercel sem Blob, aceita OIDC BLOB_STORE_ID ou BLOB_READ_WRITE_TOKEN e libera localhost em next start", () => {
+      const env = process.env as Record<string, string | undefined>;
+
+      // 1. Vercel sem nenhuma credencial Blob -> indisponível
+      env.NODE_ENV = "production";
+      env.VERCEL = "1";
+      env.BETTER_AUTH_URL = "https://vertex.example.com";
+      delete env.BLOB_READ_WRITE_TOKEN;
+      delete env.BLOB_STORE_ID;
+      delete env.VERCEL_OIDC_TOKEN;
+      expect(isVercelBlobConfigured()).toBe(false);
+      expect(isPrivateFileUploadAvailable()).toBe(false);
+
+      // 2. Vercel com OIDC BLOB_STORE_ID (store conectado sem token estático) -> disponível
+      env.BLOB_STORE_ID = "store_abc123";
+      expect(hasVercelBlobReadWriteToken()).toBe(false);
+      expect(hasVercelBlobOidcStore()).toBe(true);
+      expect(isVercelBlobConfigured()).toBe(true);
+      expect(isPrivateFileUploadAvailable()).toBe(true);
+
+      // 3. Vercel com BLOB_READ_WRITE_TOKEN -> disponível para client upload direto
+      delete env.BLOB_STORE_ID;
+      env.BLOB_READ_WRITE_TOKEN = "vercel_blob_rw_test_token";
+      expect(hasVercelBlobReadWriteToken()).toBe(true);
+      expect(isVercelBlobConfigured()).toBe(true);
+      expect(isPrivateFileUploadAvailable()).toBe(true);
+
+      // 4. Local next start (NODE_ENV=production em localhost fora da Vercel) -> disponível via .local-blobs
+      delete env.BLOB_READ_WRITE_TOKEN;
+      delete env.VERCEL;
+      env.BETTER_AUTH_URL = "http://localhost:3000";
+      expect(isVercelBlobConfigured()).toBe(false);
+      expect(isPrivateFileUploadAvailable()).toBe(true);
+    });
   });
 });

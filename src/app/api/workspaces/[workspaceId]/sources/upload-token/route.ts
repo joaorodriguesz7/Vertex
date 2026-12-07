@@ -9,7 +9,11 @@ import { AppError, createRequestId, toErrorResponse } from "@/server/security/er
 import { assertSameOrigin } from "@/server/security/origin-guard";
 import { logServerEvent } from "@/server/security/logger";
 import { formatUserSafeMessage } from "@/server/security/diagnostics";
-import { isPrivateFileUploadAvailable, isVercelBlobConfigured } from "@/server/storage/private-blob";
+import {
+  hasVercelBlobOidcStore,
+  hasVercelBlobReadWriteToken,
+  isPrivateFileUploadAvailable,
+} from "@/server/storage/private-blob";
 import { ALLOWED_SOURCE_MIME_TYPES, SOURCE_LIMITS } from "@/modules/sources/domain/limits";
 import {
   getRemainingUserStorageQuotaBytes,
@@ -39,7 +43,7 @@ export async function POST(request: Request, context: RouteContext) {
 
     // Fluxo 1: Protocolo @vercel/blob/client (upload direto privado > 4.5MB até 25MB)
     if (isVercelHandleUploadPayload(body)) {
-      if (!isVercelBlobConfigured()) {
+      if (!hasVercelBlobReadWriteToken()) {
         throw new AppError(
           503,
           "SERVICE_UNAVAILABLE",
@@ -134,9 +138,6 @@ export async function POST(request: Request, context: RouteContext) {
             }),
           };
         },
-        onUploadCompleted: async () => {
-          // A confirmação formal e validação de magic bytes ocorrem em POST /sources/:id/confirm
-        },
       });
 
       return NextResponse.json(jsonResponse, { status: 200 });
@@ -153,7 +154,7 @@ export async function POST(request: Request, context: RouteContext) {
       requestId,
     });
 
-    const uploadMode = isVercelBlobConfigured()
+    const uploadMode = hasVercelBlobReadWriteToken()
       ? "vercel-blob"
       : isPrivateFileUploadAvailable()
         ? "local-direct"
@@ -165,7 +166,27 @@ export async function POST(request: Request, context: RouteContext) {
         "SERVICE_UNAVAILABLE",
         formatUserSafeMessage(
           "O envio de arquivos privados está temporariamente indisponível neste ambiente. Você ainda pode adicionar fontes via texto colado.",
-          "configure BLOB_READ_WRITE_TOKEN para habilitar upload de arquivos em produção",
+          "configure um store privado Vercel Blob (BLOB_READ_WRITE_TOKEN ou BLOB_STORE_ID) para habilitar upload de arquivos em produção",
+        ),
+      );
+    }
+
+    // Em Vercel com OIDC (BLOB_STORE_ID sem BLOB_READ_WRITE_TOKEN), o upload passa pela função serverless (limite ~4.5 MB).
+    if (
+      uploadMode === "local-direct" &&
+      hasVercelBlobOidcStore() &&
+      body &&
+      typeof body === "object" &&
+      "sizeBytes" in body &&
+      typeof (body as { sizeBytes?: unknown }).sizeBytes === "number" &&
+      (body as { sizeBytes: number }).sizeBytes > 4_200_000
+    ) {
+      throw new AppError(
+        413,
+        "PAYLOAD_TOO_LARGE",
+        formatUserSafeMessage(
+          "Este ambiente aceita arquivos de até 4 MB por envio direto. Reduza o tamanho do PDF ou divida o documento.",
+          "configure BLOB_READ_WRITE_TOKEN para habilitar client upload direto até 25 MB",
         ),
       );
     }

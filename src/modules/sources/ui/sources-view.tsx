@@ -143,6 +143,14 @@ export function SourcesView({ workspaceId, canWrite, initialSources }: SourcesVi
 
   const handleFileUpload = async (file: File) => {
     setUploadError(null);
+    if (file.size === 0) {
+      setUploadError("O arquivo selecionado está vazio.");
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      setUploadError("O arquivo excede o limite de 25 MB por fonte.");
+      return;
+    }
     setUploadingName(file.name);
 
     try {
@@ -160,6 +168,7 @@ export function SourcesView({ workspaceId, canWrite, initialSources }: SourcesVi
         data?: {
           source: SourceDTO;
           blobKey: string;
+          allowedContentType?: string;
           uploadMode: "vercel-blob" | "local-direct";
           handleUploadUrl: string;
           directUploadUrl: string;
@@ -171,19 +180,27 @@ export function SourcesView({ workspaceId, canWrite, initialSources }: SourcesVi
         throw new Error(reserveJson.error?.message ?? "Não foi possível iniciar o upload.");
       }
 
-      const { source, blobKey, uploadMode, handleUploadUrl, directUploadUrl, confirmUrl } =
-        reserveJson.data;
+      const {
+        source,
+        blobKey,
+        allowedContentType,
+        uploadMode,
+        handleUploadUrl,
+        directUploadUrl,
+        confirmUrl,
+      } = reserveJson.data;
 
-      // 2. Envio privado (client upload direto Vercel Blob ou rota autenticada local)
+      // 2. Envio privado (client upload direto Vercel Blob ou rota autenticada local/OIDC)
       if (uploadMode === "vercel-blob") {
         await upload(blobKey, file, {
           access: "private",
+          contentType: allowedContentType || file.type || "application/pdf",
           handleUploadUrl,
         });
       } else {
         const putRes = await fetch(directUploadUrl, {
           method: "PUT",
-          headers: { "content-type": file.type || "application/octet-stream" },
+          headers: { "content-type": allowedContentType || file.type || "application/octet-stream" },
           body: file,
         });
         if (!putRes.ok) {
@@ -365,7 +382,17 @@ export function SourcesView({ workspaceId, canWrite, initialSources }: SourcesVi
                 </span>
                 <ProgressBar indeterminate label={`Processando ${uploadingName}`} />
               </div>
-            ) : null}
+            ) : (
+              <Button
+                variant="secondary"
+                size="sm"
+                className="shrink-0"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                Selecionar arquivo
+              </Button>
+            )}
           </div>
         </div>
       ) : null}
