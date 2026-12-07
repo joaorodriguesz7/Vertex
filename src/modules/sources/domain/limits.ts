@@ -6,7 +6,7 @@ export const SOURCE_LIMITS = {
   maxFileSizeBytes: 25 * 1024 * 1024, // 25 MB por fonte
   maxPastedTextChars: 400_000, // ~400 KB texto colado
   maxUserStorageBytes: 100 * 1024 * 1024, // 100 MB por usuário
-  maxPdfPages: 100,
+  maxPdfPages: 200,
   minPdfTextCharsForNonOcr: 20,
   maxConcurrentJobsPerWorkspace: 3,
   jobLeaseDurationMs: 90_000,

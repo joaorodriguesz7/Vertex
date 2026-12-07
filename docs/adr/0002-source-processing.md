@@ -46,7 +46,7 @@ No Vercel Blob Private Storage, leituras passam por uma Function autenticada (`/
   - texto normalizado Unicode (NFC) com offsets de caractere por página;
   - metadados geométricos básicos (bounding/transform) quando viáveis, para futura ancoragem visual no leitor.
   - **Detecção de PDF escaneado / sem camada de texto:** Se a densidade de caracteres extraídos for inferior ao limiar mínimo (ex.: `< 20` chars válidos em páginas não vazias), marcar a versão como **`needs_ocr`** (sem inventar conteúdo nem cobrar OCR pago).
-  - **Limite inicial de páginas:** 100 páginas/PDF (configurável em env/constante de produto) e timeout estrito por etapa.
+  - **Limite de páginas:** 200 páginas/PDF (configurável em constante de produto) e timeout estrito por etapa.
 - **Leitor no Browser:** Usar **`pdfjs-dist`** carregado exclusivamente via *dynamic import* na rota do Source Reader, com worker local empacotado, **JavaScript de PDF desabilitado** (`isEvalSupported: false`, sem execução de ações/links externos automáticos) e CSP compatível.
 - **TXT / Markdown / Texto colado:** Normalização Unicode, preservação de números de linha e hierarquia de headings (`#`, `##`, `###`) como metadados de seção nos `source_chunks`.
 

@@ -993,22 +993,26 @@ export async function runSourceProcessingStep(
             ),
           );
 
-        await tx.insert(sourceChunks).values(
-          chunks.map((c) => ({
-            workspaceId: params.workspaceId,
-            sourceId: source.id,
-            sourceVersionId: version.id,
-            ordinal: c.ordinal,
-            pageStart: c.pageStart,
-            pageEnd: c.pageEnd,
-            charStart: c.charStart,
-            charEnd: c.charEnd,
-            sectionPath: c.sectionPath,
-            text: c.text,
-            contentHash: c.contentHash,
-            tokenEstimate: c.tokenEstimate,
-          })),
-        );
+        const CHUNK_BATCH_SIZE = 200;
+        for (let offset = 0; offset < chunks.length; offset += CHUNK_BATCH_SIZE) {
+          const batch = chunks.slice(offset, offset + CHUNK_BATCH_SIZE);
+          await tx.insert(sourceChunks).values(
+            batch.map((c) => ({
+              workspaceId: params.workspaceId,
+              sourceId: source.id,
+              sourceVersionId: version.id,
+              ordinal: c.ordinal,
+              pageStart: c.pageStart,
+              pageEnd: c.pageEnd,
+              charStart: c.charStart,
+              charEnd: c.charEnd,
+              sectionPath: c.sectionPath,
+              text: c.text,
+              contentHash: c.contentHash,
+              tokenEstimate: c.tokenEstimate,
+            })),
+          );
+        }
 
         await tx
           .update(sourceVersions)

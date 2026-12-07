@@ -365,7 +365,7 @@ export function SourcesView({ workspaceId, canWrite, initialSources }: SourcesVi
               </span>
               <div className="space-y-0.5 text-xs text-fg-secondary">
                 <p className="font-medium text-fg">
-                  Arraste um PDF textual, TXT ou Markdown aqui (máx. 25 MB · 100 páginas por fonte)
+                  Arraste um PDF textual, TXT ou Markdown aqui (máx. 25 MB · 200 páginas por fonte)
                 </p>
                 <p className="leading-relaxed">
                   Armazenamento privado com validação de assinatura binária (magic bytes). Sem

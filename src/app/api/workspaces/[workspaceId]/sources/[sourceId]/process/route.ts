@@ -14,6 +14,8 @@ import {
   runSourceProcessingStep,
 } from "@/modules/sources/application/sources-service";
 
+export const maxDuration = 60;
+
 interface RouteContext {
   params: Promise<{ workspaceId: string; sourceId: string }>;
 }
