@@ -4,6 +4,9 @@ import { getDb } from "@/server/db/client";
 import { getWorkspaceSourceDetail } from "@/modules/sources/application/sources-service";
 import { SourceReaderView } from "@/modules/sources/ui/source-reader-view";
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export const dynamic = "force-dynamic";
 
 export default async function SourceReaderPage({
@@ -11,7 +14,7 @@ export default async function SourceReaderPage({
   searchParams,
 }: {
   params: Promise<{ workspaceId: string; sourceId: string }>;
-  searchParams: Promise<{ chunk?: string; page?: string; from?: string }>;
+  searchParams: Promise<{ chunk?: string; page?: string; from?: string; conversationId?: string }>;
 }) {
   const user = await getCachedSession();
   if (!user) redirect("/entrar");
@@ -39,6 +42,11 @@ export default async function SourceReaderPage({
       initialChunkId={sp.chunk}
       initialPage={Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1}
       openedFromGraph={sp.from === "graph"}
+      returnConversationId={
+        sp.from === "intelligence" && sp.conversationId && UUID_REGEX.test(sp.conversationId)
+          ? sp.conversationId
+          : undefined
+      }
     />
   );
 }

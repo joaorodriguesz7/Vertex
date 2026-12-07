@@ -3,7 +3,7 @@ import { AppError } from "./errors";
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /**
- * Proteção CSRF complementar via validação de Origin/Host em mutações HTTP.
+ * Proteção CSRF complementar via validação estrita de Origin (esquema + host) em mutações HTTP.
  */
 export function assertSameOrigin(request: Request): void {
   if (SAFE_METHODS.has(request.method.toUpperCase())) {
@@ -12,6 +12,7 @@ export function assertSameOrigin(request: Request): void {
 
   const origin = request.headers.get("origin");
   const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
   const configuredBaseUrl = process.env.BETTER_AUTH_URL?.trim();
 
   if (!origin) {
@@ -30,19 +31,45 @@ export function assertSameOrigin(request: Request): void {
     throw new AppError(403, "FORBIDDEN", "Cabeçalho Origin inválido.");
   }
 
+  const isVercel = process.env.VERCEL === "1" || process.env.VERCEL === "true";
+  const requireHttps = isVercel || forwardedProto === "https";
+  if (requireHttps && originUrl.protocol !== "https:") {
+    throw new AppError(403, "FORBIDDEN", "Origem insegura não permitida.");
+  }
+
+  const allowedOrigins = new Set<string>();
   const allowedHosts = new Set<string>();
+
   if (host) {
-    allowedHosts.add(host.toLowerCase());
+    const normalizedHost = host.toLowerCase();
+    allowedHosts.add(normalizedHost);
+    if (forwardedProto === "https" || forwardedProto === "http") {
+      allowedOrigins.add(`${forwardedProto}://${normalizedHost}`);
+    } else if (isVercel) {
+      allowedOrigins.add(`https://${normalizedHost}`);
+    }
   }
   if (configuredBaseUrl) {
     try {
-      allowedHosts.add(new URL(configuredBaseUrl).host.toLowerCase());
+      const parsedBase = new URL(configuredBaseUrl);
+      allowedHosts.add(parsedBase.host.toLowerCase());
+      allowedOrigins.add(`${parsedBase.protocol}//${parsedBase.host.toLowerCase()}`);
     } catch {
       // ignora URL malformada em env
     }
   }
 
-  if (allowedHosts.size > 0 && !allowedHosts.has(originUrl.host.toLowerCase())) {
+  // Fail-closed: se nenhum host/origem confiável foi resolvido, bloqueia mutação com Origin
+  if (allowedHosts.size === 0) {
+    throw new AppError(403, "FORBIDDEN", "Origem da requisição não pôde ser validada.");
+  }
+
+  const normalizedOrigin = `${originUrl.protocol}//${originUrl.host.toLowerCase()}`;
+  const hostAllowed = allowedHosts.has(originUrl.host.toLowerCase());
+  const exactOriginAllowed =
+    allowedOrigins.size === 0 ? hostAllowed : allowedOrigins.has(normalizedOrigin) || (!requireHttps && hostAllowed);
+
+  if (!hostAllowed || !exactOriginAllowed) {
     throw new AppError(403, "FORBIDDEN", "Origem da requisição não permitida.");
   }
 }

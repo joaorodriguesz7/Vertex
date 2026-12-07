@@ -119,14 +119,18 @@ export function SourcesView({ workspaceId, canWrite, initialSources }: SourcesVi
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ action: "step" }),
           });
-          const json = (await res.json()) as {
+          const json = (await res.json().catch(() => ({}))) as {
             data?: SourceDTO;
             finished?: boolean;
             progressed?: boolean;
             error?: { message: string };
           };
           await queryClient.invalidateQueries({ queryKey: ["sources", workspaceId] });
-          if (!res.ok || json.finished || !json.progressed) {
+          if (!res.ok) {
+            setUploadError(json.error?.message ?? "Falha durante o processamento da fonte.");
+            break;
+          }
+          if (json.finished || !json.progressed) {
             break;
           }
         }
@@ -284,10 +288,14 @@ export function SourcesView({ workspaceId, canWrite, initialSources }: SourcesVi
       return payload;
     },
     onSuccess: async (payload) => {
+      setUploadError(null);
       await queryClient.invalidateQueries({ queryKey: ["sources", workspaceId] });
       if (payload.action === "reprocess") {
         await advanceProcessing(payload.sourceId);
       }
+    },
+    onError: (err: Error) => {
+      setUploadError(err.message);
     },
   });
 

@@ -82,6 +82,7 @@ export async function POST(request: Request, context: RouteContext) {
               sourceId: sources.id,
               createdBy: sources.createdBy,
               mimeType: sourceVersions.mimeType,
+              sizeBytes: sourceVersions.sizeBytes,
             })
             .from(sourceVersions)
             .innerJoin(
@@ -122,6 +123,11 @@ export async function POST(request: Request, context: RouteContext) {
             );
           }
 
+          const maxAllowedForReservation = Math.max(
+            1,
+            Math.min(reservedRow.sizeBytes, SOURCE_LIMITS.maxFileSizeBytes, remainingQuotaBytes),
+          );
+
           return {
             allowedContentTypes: [
               reservedRow.mimeType &&
@@ -129,7 +135,8 @@ export async function POST(request: Request, context: RouteContext) {
                 ? reservedRow.mimeType
                 : ALLOWED_SOURCE_MIME_TYPES[0],
             ],
-            maximumSizeInBytes: Math.min(SOURCE_LIMITS.maxFileSizeBytes, remainingQuotaBytes),
+            maximumSizeInBytes: maxAllowedForReservation,
+            validUntil: Date.now() + 5 * 60 * 1000,
             addRandomSuffix: false,
             tokenPayload: JSON.stringify({
               workspaceId,
@@ -140,7 +147,10 @@ export async function POST(request: Request, context: RouteContext) {
         },
       });
 
-      return NextResponse.json(jsonResponse, { status: 200 });
+      return NextResponse.json(jsonResponse, {
+        status: 200,
+        headers: { "x-request-id": requestId, "cache-control": "no-store" },
+      });
     }
 
     // Fluxo 2: Reserva transacional da fonte + decisão do transporte (Vercel Blob vs local dev)

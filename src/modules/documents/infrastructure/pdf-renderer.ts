@@ -16,6 +16,24 @@ let fontsRegistered = false;
 let resolvedSansFamily = "Helvetica";
 let resolvedMonoFamily = "Courier";
 
+function resolveGeistPackageRoot(): string {
+  const direct = path.join(process.cwd(), /* turbopackIgnore: true */ "node_modules", "geist");
+  if (fs.existsSync(path.join(direct, "dist", "fonts", "geist-sans", "Geist-Regular.ttf"))) {
+    return direct;
+  }
+  // Em bundles pnpm standalone na Vercel, fallback procura geist@* em node_modules/.pnpm
+  const pnpmDir = path.join(process.cwd(), /* turbopackIgnore: true */ "node_modules", ".pnpm");
+  try {
+    const match = fs.readdirSync(pnpmDir).find((entry) => entry.startsWith("geist@"));
+    if (match) {
+      return path.join(pnpmDir, match, "node_modules", "geist");
+    }
+  } catch {
+    // usa fallback Helvetica/Courier
+  }
+  return direct;
+}
+
 function ensurePdfFontsRegistered() {
   if (fontsRegistered) return;
   fontsRegistered = true;
@@ -23,22 +41,9 @@ function ensurePdfFontsRegistered() {
   // Desativa hifenização inglesa padrão para preservar integridade de palavras em português
   Font.registerHyphenationCallback((word) => [word]);
 
-  const sansDir = path.join(
-    process.cwd(),
-    /* turbopackIgnore: true */ "node_modules",
-    "geist",
-    "dist",
-    "fonts",
-    "geist-sans",
-  );
-  const monoDir = path.join(
-    process.cwd(),
-    /* turbopackIgnore: true */ "node_modules",
-    "geist",
-    "dist",
-    "fonts",
-    "geist-mono",
-  );
+  const geistRoot = resolveGeistPackageRoot();
+  const sansDir = path.join(geistRoot, "dist", "fonts", "geist-sans");
+  const monoDir = path.join(geistRoot, "dist", "fonts", "geist-mono");
 
   const regularSans = path.join(sansDir, "Geist-Regular.ttf");
   const italicSans = path.join(sansDir, "Geist-Italic.ttf");

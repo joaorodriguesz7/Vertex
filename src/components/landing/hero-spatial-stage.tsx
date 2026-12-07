@@ -48,16 +48,27 @@ export function HeroSpatialStage() {
 
     let idleId: number | null = null;
     let timerId: number | null = null;
-    const trigger = () => setShouldLoad3D(true);
+    const trigger = () => {
+      // Adia o probe WebGL2 para após o idle inicial (evita bloquear hidratação/TBT com inicialização do contexto GPU).
+      // Em rasterizador por software (sem GPU acelerada), preserva a composição SVG sem travar a thread principal.
+      const probeCanvas = document.createElement("canvas");
+      const hwGl = probeCanvas.getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+      if (!hwGl) {
+        return;
+      }
+      const loseExt = hwGl.getExtension("WEBGL_lose_context");
+      loseExt?.loseContext();
+      setShouldLoad3D(true);
+    };
     const win = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (id: number) => void;
     };
 
     if (typeof win.requestIdleCallback === "function") {
-      idleId = win.requestIdleCallback(trigger, { timeout: 360 });
+      idleId = win.requestIdleCallback(trigger, { timeout: 1500 });
     } else {
-      timerId = window.setTimeout(trigger, 180);
+      timerId = window.setTimeout(trigger, 1200);
     }
 
     return () => {

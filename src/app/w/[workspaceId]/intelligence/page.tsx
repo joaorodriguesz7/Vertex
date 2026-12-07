@@ -6,6 +6,7 @@ import { isDevDiagnosticsEnabled } from "@/server/security/diagnostics";
 import { canEditWorkspace } from "@/modules/workspaces/domain/types";
 import { listWorkspaceSources } from "@/modules/sources/application/sources-service";
 import {
+  getConversationMessages,
   getWorkspaceAiSettingsDTO,
   listWorkspaceConversations,
 } from "@/modules/intelligence/application/intelligence-service";
@@ -19,7 +20,7 @@ export default async function IntelligenceModulePage({
   searchParams,
 }: {
   params: Promise<{ workspaceId: string }>;
-  searchParams: Promise<{ sourceId?: string }>;
+  searchParams: Promise<{ sourceId?: string; conversationId?: string }>;
 }) {
   const user = await getCachedSession();
   if (!user) redirect("/entrar");
@@ -39,6 +40,24 @@ export default async function IntelligenceModulePage({
   const initialSelected =
     sp.sourceId && readySources.some((s) => s.id === sp.sourceId) ? [sp.sourceId] : [];
 
+  const matchedConversationId =
+    sp.conversationId && conversations.some((c) => c.id === sp.conversationId)
+      ? sp.conversationId
+      : undefined;
+
+  let initialMessages: Awaited<ReturnType<typeof getConversationMessages>> = [];
+  if (matchedConversationId) {
+    try {
+      initialMessages = await getConversationMessages(db, {
+        workspaceId,
+        userId: user.id,
+        conversationId: matchedConversationId,
+      });
+    } catch {
+      initialMessages = [];
+    }
+  }
+
   return (
     <IntelligenceView
       workspaceId={workspaceId}
@@ -47,6 +66,8 @@ export default async function IntelligenceModulePage({
       initialSelectedSourceIds={initialSelected}
       initialAiSettings={aiSettings}
       initialConversations={conversations}
+      initialConversationId={matchedConversationId}
+      initialMessages={initialMessages}
       showDevDiagnostics={isDevDiagnosticsEnabled()}
     />
   );

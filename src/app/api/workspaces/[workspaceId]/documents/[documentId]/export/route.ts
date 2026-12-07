@@ -6,6 +6,7 @@ import { logServerEvent } from "@/server/security/logger";
 import { exportWorkspaceDocumentPdf } from "@/modules/documents/application/documents-service";
 
 export const runtime = "nodejs";
+export const maxDuration = 30;
 
 export async function GET(
   request: Request,
@@ -58,6 +59,13 @@ export async function GET(
       },
     });
   } catch (error) {
-    return toErrorResponse(error, requestId);
+    const res = toErrorResponse(error, requestId);
+    logServerEvent({
+      requestId,
+      action: "document.export_pdf",
+      status: res.status,
+      latencyMs: performance.now() - started,
+    });
+    return res;
   }
 }

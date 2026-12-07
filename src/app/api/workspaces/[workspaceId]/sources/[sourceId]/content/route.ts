@@ -155,8 +155,8 @@ export async function GET(request: Request, context: RouteContext) {
       }
     }
 
-    const fullBytes = await storage.getPrivateBuffer(version.blobKey);
-    if (!fullBytes) {
+    const opened = await storage.getPrivateStream(version.blobKey);
+    if (!opened) {
       throw new AppError(404, "NOT_FOUND", "Arquivo privado não encontrado.");
     }
 
@@ -169,12 +169,13 @@ export async function GET(request: Request, context: RouteContext) {
       userId: user.id,
     });
 
-    return new NextResponse(Buffer.from(fullBytes), {
+    const contentLength = opened.sizeBytes ?? (version.sizeBytes > 0 ? version.sizeBytes : undefined);
+    return new NextResponse(opened.stream, {
       status: 200,
       headers: {
         "content-type": version.mimeType,
-        "content-length": String(fullBytes.byteLength),
-        "accept-ranges": "bytes",
+        ...(contentLength !== undefined ? { "content-length": String(contentLength) } : {}),
+        ...(storage.mode !== "vercel-blob" ? { "accept-ranges": "bytes" } : {}),
         "cache-control": "private, no-store",
         "x-content-type-options": "nosniff",
         "x-request-id": requestId,

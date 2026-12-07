@@ -80,14 +80,31 @@ export async function PUT(request: Request, context: RouteContext) {
       throw new AppError(400, "BAD_REQUEST", "Reserva de upload ausente para esta fonte.");
     }
 
+    const declaredLimit = Math.min(version.sizeBytes, SOURCE_LIMITS.maxFileSizeBytes);
+    const contentLengthHeader = request.headers.get("content-length");
+    if (contentLengthHeader) {
+      const parsedLen = Number.parseInt(contentLengthHeader, 10);
+      if (Number.isFinite(parsedLen) && parsedLen > declaredLimit) {
+        throw new AppError(
+          413,
+          "PAYLOAD_TOO_LARGE",
+          "Arquivo excede o tamanho reservado para este envio.",
+        );
+      }
+    }
+
     const buffer = await request.arrayBuffer();
     const bytes = new Uint8Array(buffer);
 
     if (bytes.byteLength === 0) {
       throw new AppError(400, "BAD_REQUEST", "Corpo do arquivo está vazio.");
     }
-    if (bytes.byteLength > SOURCE_LIMITS.maxFileSizeBytes) {
-      throw new AppError(413, "PAYLOAD_TOO_LARGE", "Arquivo excede o limite permitido.");
+    if (bytes.byteLength > declaredLimit) {
+      throw new AppError(
+        413,
+        "PAYLOAD_TOO_LARGE",
+        "Arquivo excede o tamanho reservado ou o limite permitido.",
+      );
     }
 
     await assertUserStorageQuota(db, source.createdBy, bytes.byteLength, source.id);

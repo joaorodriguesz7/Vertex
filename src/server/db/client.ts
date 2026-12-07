@@ -69,13 +69,16 @@ export function getDb(): VertexDatabase {
       ? maxConnectionsRaw
       : 8;
 
+  const isVercelRuntime = process.env.VERCEL === "1" || process.env.VERCEL === "true";
+
   cachedPool = new Pool({
     connectionString: normalizedUrl,
     ssl: isNeonUrl(normalizedUrl) ? { rejectUnauthorized: true } : undefined,
     max: maxConnections,
-    idleTimeoutMillis: 60_000,
+    idleTimeoutMillis: isVercelRuntime ? 15_000 : 30_000,
     connectionTimeoutMillis: 15_000,
-    keepAlive: true,
+    statement_timeout: 25_000,
+    keepAlive: !isVercelRuntime,
     keepAliveInitialDelayMillis: 10_000,
   });
   cachedPool.on("error", () => {

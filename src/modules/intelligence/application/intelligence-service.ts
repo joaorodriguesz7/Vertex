@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { VertexDatabase } from "@/server/db/client";
 import {
@@ -7,6 +7,7 @@ import {
   auditLogs,
   conversations,
   messages,
+  processingJobs,
   usageMetrics,
   workspaceAiSettings,
   type VerifiedCitationRecord,
@@ -86,17 +87,15 @@ export async function getWorkspaceAiSettingsDTO(
 
   const today = getTodayBucketUtc();
   const [usage] = await db
-    .select({ count: usageMetrics.count })
+    .select({ total: sql<number>`COALESCE(SUM(${usageMetrics.count}), 0)::int` })
     .from(usageMetrics)
     .where(
       and(
-        eq(usageMetrics.workspaceId, params.workspaceId),
         eq(usageMetrics.userId, params.userId),
         eq(usageMetrics.bucketDate, today),
         eq(usageMetrics.metric, "ai_questions"),
       ),
-    )
-    .limit(1);
+    );
 
   return {
     workspaceId: params.workspaceId,
@@ -104,7 +103,7 @@ export async function getWorkspaceAiSettingsDTO(
     consentGrantedAt: row?.consentGrantedAt ? row.consentGrantedAt.toISOString() : null,
     consentVersion: row?.consentVersion ?? null,
     embeddingsEnabled: row?.consentGranted ? (row.embeddingsEnabled ?? false) : false,
-    dailyQuestionsUsed: Number(usage?.count ?? 0),
+    dailyQuestionsUsed: Number(usage?.total ?? 0),
     dailyQuestionsLimit: AI_LIMITS.maxQuestionsPerUserPerDay,
     runtime: getAiRuntimeStatus(),
   };
@@ -147,11 +146,28 @@ export async function updateWorkspaceAiSettings(
         },
       });
 
-    // Ao revogar consentimento, invalida cache privado de respostas IA imediatamente
+    // Ao revogar consentimento ou desabilitar embeddings, invalida cache privado e cancela jobs pendentes de embedding
     if (!parsed.consentGranted) {
       await tx
         .delete(aiResponseCache)
         .where(eq(aiResponseCache.workspaceId, params.workspaceId));
+    }
+    if (!parsed.consentGranted || !embeddingsEnabled) {
+      await tx
+        .update(processingJobs)
+        .set({
+          status: "cancelled",
+          leaseUntil: null,
+          sanitizedError: "Envio externo de embeddings interrompido por revogação de consentimento.",
+          updatedAt: now,
+        })
+        .where(
+          and(
+            eq(processingJobs.workspaceId, params.workspaceId),
+            eq(processingJobs.stage, "index_embeddings"),
+            inArray(processingJobs.status, ["queued", "running"]),
+          ),
+        );
     }
 
     await tx.insert(auditLogs).values({
@@ -175,8 +191,11 @@ export async function updateWorkspaceAiSettings(
 }
 
 /**
- * Controle de cota diária atômico em PostgreSQL (evita race condition em múltiplas abas).
+ * Controle de cota diária atômico em PostgreSQL agregado por usuário em todos os workspaces
+ * (impede multiplicação criando novos workspaces) + teto global diário de proteção de cota gratuita.
  */
+const GLOBAL_DAILY_AI_QUESTIONS_CAP = 200;
+
 export async function consumeDailyAiQuestionQuota(
   db: VertexDatabase,
   params: { workspaceId: string; userId: string; limit?: number },
@@ -184,41 +203,70 @@ export async function consumeDailyAiQuestionQuota(
   const limit = params.limit ?? AI_LIMITS.maxQuestionsPerUserPerDay;
   const today = getTodayBucketUtc();
 
-  const rows = await db
-    .insert(usageMetrics)
-    .values({
-      workspaceId: params.workspaceId,
-      userId: params.userId,
-      bucketDate: today,
-      metric: "ai_questions",
-      count: 1,
-      updatedAt: new Date(),
-    })
-    .onConflictDoUpdate({
-      target: [
-        usageMetrics.workspaceId,
-        usageMetrics.userId,
-        usageMetrics.bucketDate,
-        usageMetrics.metric,
-      ],
-      set: {
-        count: sql`${usageMetrics.count} + 1`,
+  return db.transaction(async (tx) => {
+    // Serializa chamadas simultâneas do mesmo usuário em múltiplas abas/workspaces
+    await tx.execute(sql`SELECT id FROM "user" WHERE id = ${params.userId} FOR UPDATE`);
+
+    const [userTotalRow] = await tx
+      .select({ total: sql<number>`COALESCE(SUM(${usageMetrics.count}), 0)::int` })
+      .from(usageMetrics)
+      .where(
+        and(
+          eq(usageMetrics.userId, params.userId),
+          eq(usageMetrics.bucketDate, today),
+          eq(usageMetrics.metric, "ai_questions"),
+        ),
+      );
+
+    const userTotal = Number(userTotalRow?.total ?? 0);
+    if (userTotal >= limit) {
+      throw new AppError(
+        429,
+        "RATE_LIMITED",
+        `Cota diária de perguntas IA atingida (${limit}/${limit} hoje). A busca textual (FTS), leitura, notas e organização continuam disponíveis.`,
+      );
+    }
+
+    const [globalTotalRow] = await tx
+      .select({ total: sql<number>`COALESCE(SUM(${usageMetrics.count}), 0)::int` })
+      .from(usageMetrics)
+      .where(
+        and(eq(usageMetrics.bucketDate, today), eq(usageMetrics.metric, "ai_questions")),
+      );
+
+    if (Number(globalTotalRow?.total ?? 0) >= GLOBAL_DAILY_AI_QUESTIONS_CAP) {
+      throw new AppError(
+        429,
+        "RATE_LIMITED",
+        "Limite global diário de consultas IA atingido neste ambiente gratuito. Utilize a busca textual (FTS) local.",
+      );
+    }
+
+    await tx
+      .insert(usageMetrics)
+      .values({
+        workspaceId: params.workspaceId,
+        userId: params.userId,
+        bucketDate: today,
+        metric: "ai_questions",
+        count: 1,
         updatedAt: new Date(),
-      },
-      where: sql`${usageMetrics.count} < ${limit}`,
-    })
-    .returning();
+      })
+      .onConflictDoUpdate({
+        target: [
+          usageMetrics.workspaceId,
+          usageMetrics.userId,
+          usageMetrics.bucketDate,
+          usageMetrics.metric,
+        ],
+        set: {
+          count: sql`${usageMetrics.count} + 1`,
+          updatedAt: new Date(),
+        },
+      });
 
-  const updated = rows[0];
-  if (!updated) {
-    throw new AppError(
-      429,
-      "RATE_LIMITED",
-      `Cota diária de perguntas IA atingida (${limit}/${limit} hoje). A busca textual (FTS), leitura, notas e organização continuam disponíveis.`,
-    );
-  }
-
-  return { used: Number(updated.count), limit };
+    return { used: userTotal + 1, limit };
+  });
 }
 
 export async function listWorkspaceConversations(

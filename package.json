@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "VERTEX — Onde tudo converge. Workspace pessoal de pesquisa e produção intelectual.",
+  "packageManager": "pnpm@12.26.0",
   "engines": {
     "node": ">=22.0.0"
   },

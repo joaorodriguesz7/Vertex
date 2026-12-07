@@ -357,7 +357,7 @@ export function WorkspaceSettingsView({
       <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <DialogContent
           title="Confirmar exclusão do workspace"
-          description={`Você está prestes a excluir "${workspace.name}". Deseja continuar?`}
+          description={`Você está prestes a excluir "${workspace.name}". Fontes, blobs privados, trechos, embeddings, grafo, notas, documentos e canvas serão removidos. Backups automáticos do provedor de banco de dados (ex.: Neon PITR) seguem a política de retenção do serviço.`}
         >
           {deleteMutation.isError ? (
             <p className="mb-3 text-xs text-danger">{deleteMutation.error.message}</p>

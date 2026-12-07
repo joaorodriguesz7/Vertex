@@ -1,5 +1,5 @@
 # VERTEX — Progress Log
-Atualizado em 06/12/2026 — **Fase 5 (Visual Excellence & Award-Level Creative Engineering) concluída e validada:** Reengenharia completa do Design System Editorial Precision (CSS `@layer base`, tokens multicamadas Apple/Linear/Vercel, 6 novos primitives, Motion Engineering padronizado), reconstrução da Landing Page com escultura 3D procedural em React Three Fiber + shaders GLSL Fresnel/Aurora + storytelling coordenado por GSAP ScrollTrigger + showcase interativo dos 6 módulos, elevação do Vertex Graph 3D (shaders Fresnel dual-lobe + dispersão cromática, anéis orbitais duplos no foco, membranas Fresnel de clusters, compasso espacial equatorial, FOV cinematográfico GSAP + flush imediato de telemetria e HUD compacto), refinamento unificado de todas as 7 interfaces do produto e Visual Quality Gate completo com 21/22 capturas Antes/Depois em `390`–`1440` px (Light e Dark), `0` violações WCAG 2.2 AA, `0` overflow horizontal, `59,4 FPS` @ `1.000` nós (Apple M1 Metal) e `100%` das APIs/persistência preservadas. Aguardando revisão, autorização para commit/push e autorização expressa para a **Fase 6 — Release**.
+Atualizado em 07/12/2026 — **Fase 6 — Release concluída e validada (`SENTINEL: READY` · `ORBIT: RELEASE READY`):** Todos os 6 fluxos P0 auditados e endurecidos (PDF até 200 págs com streaming real > 4,5 MB na Vercel + cache de documento e salto de página no leitor PDF, retorno à conversa no Intelligence + criação de nota em FTS, erros explícitos sem falhas silenciosas), vulnerabilidade HIGH em `zod < 4.6.6` eliminada (`pnpm audit --prod`: `0` vulnerabilidades), 8/8 achados do gate independente `SENTINEL` (incluindo LGPD `H-01`, cotas de upload/IA `M-01..M-04` e defesa em profundidade `L-01..L-03`) e 5/5 achados operacionais do `ORBIT` corrigidos e reverificados, `README.md` reproduzível + `.env.example` + CI atualizados, Lighthouse 13.7.0 oficial (`100` Desktop `/` e `/entrar`, `99` Mobile `/entrar`, `100` Acessibilidade/SEO em todas as páginas), `40/40` testes unitários/integração, `14/14` E2E ativos, `5/5` benchmarks 3D (`59,4 FPS` @ `1.000` nós, estresse 10× `0` vazamentos) e Neon PostgreSQL real verificado (`27` tabelas, `4` migrations). Aguardando autorização explícita do proprietário para commit/push final no Git e smoke test pós-deploy na Vercel.
 
 | Entrega | Status |
 |---|---|
@@ -9,11 +9,68 @@ Atualizado em 06/12/2026 — **Fase 5 (Visual Excellence & Award-Level Creative 
 | Creative Engineering Blueprint (Graph 3D Nível 3) | **implementado, otimizado (idle GPU zero) e verificado em hardware real + Neon PostgreSQL real** |
 | **Fase 0 — Blueprint & Validation** | **Concluída** (05/12/2026) |
 | **Fase 1 — Foundation (Auth & Workspaces)** | **Concluída e validada no Neon PostgreSQL real** (auth, sessões, `401` estrito, workspaces, limpeza e anti-IDOR 100% verdes) |
-| **Fase 2 — Knowledge Core (Sources & Intelligence)** | **Validada no Neon PostgreSQL real (core + FTS + PDF `unpdf` + consentimento + citações/cota) · Credenciais opcionais pendentes** (`BLOB_READ_WRITE_TOKEN` na Vercel e `GOOGLE_GENERATIVE_AI_API_KEY` + modelos para Gemini real) |
-| **Fase 3 — Spatial Intelligence (Graph 3D)** | **Concluída e validada no Neon PostgreSQL real + hardware Apple M1 Metal (59,7 FPS @ 1000 nós)** |
+| **Fase 2 — Knowledge Core (Sources & Intelligence)** | **Validada no Neon PostgreSQL real + Vercel Blob Private em produção** (upload privado até 25 MB / 200 págs + FTS + `unpdf` + consentimento LGPD + citações/cotas; Gemini Free opcional) |
+| **Fase 3 — Spatial Intelligence (Graph 3D)** | **Concluída e validada no Neon PostgreSQL real + hardware Apple M1 Metal (59,4 FPS @ 1000 nós)** |
 | **Fase 4 — Content Studio (Notes, Documents, Canvas) & Performance** | **Concluída e enviada ao GitHub (`f186882`)** (migration `0003` aplicada no Neon real, PDF OSS real verificado via `unpdf`, Graph 3D sincronizado, 9 achados SENTINEL corrigidos) |
-| **Fase 5 — Refinement & Visual Excellence (Award-Level Creative Engineering)** | **Concluída e validada** (Design System reengenheirado, Landing 3D R3F+GLSL+GSAP, Graph 3D elevado a `59,4 FPS` @ `1.000` nós, 7 interfaces refinadas, 0 violações WCAG 2.2 AA, 0 overflow `320`–`1920` + zoom `200%`, 0 falhas de isolamento de bundle, auditoria Antes/Depois em Light/Dark) |
-| **Fase 6 — Release** | **Aguardando autorização explícita** |
+| **Fase 5 — Refinement & Visual Excellence (Award-Level Creative Engineering)** | **Concluída e enviada ao GitHub (`936efe9`)** (Design System reengenheirado, Landing 3D R3F+GLSL+GSAP, Graph 3D elevado, 7 interfaces refinadas, 0 violações WCAG 2.2 AA, 0 overflow `320`–`1920` + zoom `200%`, auditoria Antes/Depois em Light/Dark) |
+| **Fase 6 — Release (Segurança, Performance, Custos R$ 0, Documentação & Readiness)** | **Concluída e validada localmente (`SENTINEL: READY` · `ORBIT: RELEASE READY`)** — aguardando autorização para commit/push e smoke test pós-deploy na Vercel |
+
+---
+
+## Registro da Fase 6 — Release (07/12/2026)
+
+- **Data, fase, base:** 07/12/2026 | Fase 6 — Release (Finalização, Segurança, Performance, FinOps R$ 0, Setup Reproduzível & Release Readiness) | Base Git: `afb92c3` (`main`). Zero novas dependências pagas/externas (apenas override `zod >= 4.6.7` em `pnpm-workspace.yaml` eliminando CVE HIGH).
+- **Especialistas independentes acionados:**
+  - **`SENTINEL` (Release Security & Privacy Gate):** auditoria inicial apontou `1 HIGH` (`H-01`), `4 MEDIUM` (`M-01..M-04`) e `3 LOW` (`L-01..L-03`) → **todos os 8 achados corrigidos, cobertos por testes de regressão e reverificados pelo `SENTINEL` com veredito final `READY` (`0 CRITICAL`, `0 HIGH`)**.
+  - **`ORBIT` (Infra, FinOps R$ 0, CI/CD & Release Readiness):** auditoria inicial apontou `5` ajustes operacionais para Vercel Hobby + Neon Free → **todos os 5 deltas implementados, validados no build e reverificados pelo `ORBIT` com veredito final `RELEASE READY`**.
+- **Correções e entregas da Fase 6 (32 arquivos modificados/criados):**
+  1. **Fluxos P0 & UX de Produção:**
+     - `src/modules/sources/ui/pdf-canvas-viewer.tsx`: cache do `PDFDocumentProxy` por `contentUrl` (sem re-download em cada troca de página/zoom), cancelamento de render sobreposto, `disableRange: true` (elimina amplificação de banda) e campo direto de salto de página (`Ir para página`) para PDFs de até 200 páginas.
+     - `src/app/w/[workspaceId]/sources/[sourceId]/page.tsx`, `src/modules/sources/ui/source-reader-view.tsx`, `src/app/w/[workspaceId]/intelligence/page.tsx`, `src/modules/intelligence/ui/intelligence-view.tsx`: preservação real da conversa do Intelligence ao abrir citações no leitor (`?from=intelligence&conversationId=<uuid>` + botão `Voltar à conversa` com validação UUID), botão `Criar nota` também na aba `Busca FTS (sem IA)` e exibição explícita de erros em vez de falhas silenciosas (incluindo `sources-view.tsx`).
+     - `src/components/landing/hero-spatial-stage.tsx`: probe WebGL2 (`failIfMajorPerformanceCaveat: true`) movido para pós-`requestIdleCallback`, evitando congelamento em dispositivos sem GPU acelerada e derrubando o `TBT` da Landing Desktop de `7.645 ms` para **`2 ms`**.
+  2. **Segurança & Privacidade (`SENTINEL` 8/8 resolvidos):**
+     - `H-01`: `intelligence-service.ts` cancela jobs `index_embeddings` em `queued`/`running` na mesma transação ao revogar consentimento/embeddings; `sources-service.ts` revalida consentimento LGPD no início e antes de cada batch de `embedBatch` (`0` envios após revogação).
+     - `M-01`: `upload-token/route.ts` limita `maximumSizeInBytes` ao `sizeBytes` reservado (TTL `5 min`, `cache-control: no-store`), `upload/route.ts` valida `content-length` e limite reservado, `sources-service.ts` impõe teto de `5` `pending_upload` simultâneos/usuário.
+     - `M-02`: streaming real (`getPrivateStream`) em `private-blob.ts` + `content/route.ts`, `disableRange: true` no leitor PDF, `fs.open`/`read` no adaptador local e remoção de `headPrivate` duplicado.
+     - `M-03`: `pdf-extractor.ts` usa `getDocumentProxy` para validar `numPages <= 200` ANTES de extrair texto, sob timeout de `25 s` com cleanup no `finally`, e `sources-service.ts` remove blob + zera `sizeBytes` em rejeição `4xx` durante `extract`.
+     - `M-04`: cota diária IA (`ai_questions`) e embeddings (`ai_embedding_chunks`) agregada por `userId` entre todos os workspaces sob lock transacional `FOR UPDATE` + teto global diário (`200` perguntas/dia) + variável opcional `VERTEX_SIGNUP_ENABLED="false"` em `src/server/auth/auth.ts`.
+     - `L-01..L-03`: guarda `409` em `confirmUploadedFileSource`, `deletePrivate` propaga erro de rede como `503` ignorando apenas `BlobNotFoundError`/404, `origin-guard.ts` valida scheme HTTPS + fail-closed, HSTS em `next.config.ts` (produção HTTPS/Vercel), UUID em `conversationId` e aviso de retenção de backups no modal de exclusão (`workspace-settings-view.tsx`).
+  3. **Supply Chain, Runtime Vercel/Neon, CI & Documentação Reproduzível (`ORBIT` 5/5 resolvidos):**
+     - `pnpm-workspace.yaml` (`overrides: { zod: ">=4.6.7" }`) + `pnpm-lock.yaml`: elimina CVE HIGH `GHSA-mrhx-c7xc-m3w5` (`pnpm audit --prod`: `0` vulnerabilidades).
+     - `package.json`: `"packageManager": "pnpm@12.26.0"`.
+     - `next.config.ts` + `src/modules/documents/infrastructure/pdf-renderer.ts`: `outputFileTracingIncludes` enxuto apenas nos `.ttf` Geist + resolução compatível com `.pnpm/geist@*` em bundles standalone na Vercel.
+     - `src/server/db/client.ts`: `idleTimeoutMillis: 15_000` e `keepAlive: false` na Vercel + `statement_timeout: 25_000` (conserva compute-hours no Neon Free).
+     - `src/app/api/health/route.ts` (readiness real de DB `200`/`503` sem vazar env), `export/route.ts` (`maxDuration = 30` + `logServerEvent` em erro), `intelligence/chat/route.ts` (`maxDuration = 60` + `logServerEvent` em erro de stream), `.github/workflows/ci.yml` (`timeout-minutes: 15`, `pnpm audit --prod --audit-level=high`, `pnpm bundle:report`), `.env.example` limpo e `README.md` completo com setup reproduzível e plano de rollback.
+- **Métricas reais de Performance & Bundle (build final):**
+  - **Lighthouse 13.7.0 oficial (`next start` · Chromium headless · perfil lab documentado):**
+
+| Rota / Perfil | Performance | Accessibility | Best Practices | SEO | FCP | LCP | TBT | CLS | Speed Index |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `/` Landing — Desktop (`1350×940`) | **100** | **100** | **96** | **100** | 255 ms | **255 ms** | **2 ms** | **0,0001** | 661 ms |
+| `/entrar` Auth — Desktop (`1350×940`) | **100** | **100** | **96** | **100** | 250 ms | **250 ms** | **0 ms** | **0** | 250 ms |
+| `/entrar` Auth — Mobile (`412×823`, 4× CPU) | **99** | **100** | **96** | **100** | 909 ms | **909 ms** | 127 ms | **0** | 909 ms |
+| `/` Landing — Mobile (`412×823`, 4× CPU) | **85** | **100** | **96** | **100** | 912 ms | **912 ms** | 611 ms | **0,0002** | 2.124 ms |
+
+  - **Graph 3D em hardware real (Apple M1 · Chromium ANGLE Metal · `Auto (Balanced)`):** Desktop 100/500/1.000 nós = **`58,3 / 59,9 / 59,4 FPS`** (`p50 = 16,6 ms`, `p95 = 17,4 / 17,5 / 21,4 ms`, layout worker `97,6 / 342,8 / 519,9 ms`); Mobile emulado 100/500 = **`58,5 / 60,0 FPS`** (`p50 = 16,6 ms`, `p95 = 17,6 ms`); Estresse 10× mount/unmount = `geometries: 10 → 10`, `textures: 17 → 17`, `0` erros.
+  - **Bundle Report (`pnpm bundle:report`):** `59` chunks client, **`0` falhas de isolamento** (`/` `156,9 KB gzip` `[core]`, `/w/[id]/graph` `295 KB gzip` `[threeCore]` isolado).
+- **Validações executadas (diferenciadas — Quality Gate permanente):**
+  - **Executados com sucesso:**
+    - `pnpm audit --prod --audit-level=high` → **PASS** (`No known vulnerabilities found`).
+    - `pnpm typecheck` → **PASS** (`0` erros).
+    - `pnpm lint` → **PASS** (`0` erros, `0` warnings).
+    - `pnpm test` → **PASS** (**11/11 arquivos, 40/40 testes** — incluindo regressões `H-01`, `M-04`, `L-01`, `L-03` e guards de storage).
+    - `pnpm build` → **PASS** (**44 rotas**, `0` erros, `0` warnings).
+    - `pnpm bundle:report` → **PASS** (`0` falhas de isolamento).
+    - `PLAYWRIGHT_GPU_METAL=1 pnpm test:e2e --workers=1` → **PASS** (**14/14 testes ativos** em Desktop e Mobile, 8 opt-in/project-scoped skipped).
+    - `PLAYWRIGHT_GPU_METAL=1 VERTEX_ENABLE_BENCHMARK_HARNESS=1 pnpm test:e2e tests/e2e/graph-benchmark.spec.ts --workers=1` → **PASS** (**5/5 testes ativos**, 1 stress desktop-only skipped em mobile).
+    - **Neon PostgreSQL real (read-only check):** **CONNECTED** (`27` tabelas em `public`, `4` migrations aplicadas em `drizzle.__drizzle_migrations`).
+    - **Lighthouse 13.7.0 oficial:** `4/4` perfis executados e registrados acima.
+  - **Falhas:** nenhuma.
+  - **Não executados / pendentes externos (registrados honestamente):**
+    - Smoke test pós-deploy diretamente na URL pública da **Vercel** após o push final (aguarda autorização do proprietário para commit/push).
+    - Testes manuais em **Safari iOS físico**, **Safari macOS**, **Firefox** e leitor de tela **VoiceOver** real.
+    - Asset vetorial definitivo da **Logo 02** (pendente de envio/validação pelo proprietário).
+    - Credenciais opcionais **Google Gemini Free Tier** (`GOOGLE_GENERATIVE_AI_API_KEY`, `AI_GENERATION_MODEL`, `AI_EMBEDDING_MODEL`) caso o proprietário deseje ativar geração IA na produção (FTS, leitura, Graph 3D, Notes, Documents/PDF e Canvas já operam 100% sem IA), e definição opcional de `VERTEX_SIGNUP_ENABLED="false"` na Vercel para fechar cadastros após criar a conta pessoal.
 
 ---
 
@@ -233,7 +290,7 @@ Atualizado em 06/12/2026 — **Fase 5 (Visual Excellence & Award-Level Creative 
 ---
 
 ## Próxima ação autorizada
-**Fase 5 (Refinement & Visual Excellence) concluída e validada.** Parar aqui conforme governança do projeto: aguardando revisão visual e técnica do proprietário, autorização para commit/push no Git e autorização explícita para iniciar a **Fase 6 — Release** (auditoria final de segurança/Lighthouse/custos R$ 0 e preparação de deploy).
+**Fase 6 — Release concluída e validada (`SENTINEL: READY` · `ORBIT: RELEASE READY`).** Parar aqui conforme governança do projeto: aguardando autorização expressa do proprietário para `git commit`/`git push` das entregas da Fase 6 (disparando o deploy final na Vercel) e, após o deploy, execução do smoke test em produção (incluindo reprocessar o PDF de 101 páginas já enviado e opcionalmente definir `VERTEX_SIGNUP_ENABLED="false"`).
 
 ---
 

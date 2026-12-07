@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
 const isProd = process.env.NODE_ENV === "production";
+const isVercelOrPublicHttps =
+  process.env.VERCEL === "1" ||
+  process.env.VERCEL === "true" ||
+  (isProd && Boolean(process.env.BETTER_AUTH_URL?.trim().startsWith("https://")));
 
 const cspHeader = [
   "default-src 'self'",
@@ -26,7 +30,8 @@ const nextConfig: NextConfig = {
   },
   outputFileTracingIncludes: {
     "/api/workspaces/[workspaceId]/documents/[documentId]/export": [
-      "./node_modules/geist/dist/fonts/**/*",
+      "./node_modules/geist/dist/fonts/geist-sans/*.ttf",
+      "./node_modules/geist/dist/fonts/geist-mono/*.ttf",
     ],
   },
   async headers() {
@@ -42,6 +47,14 @@ const nextConfig: NextConfig = {
             key: "Permissions-Policy",
             value: "camera=(), microphone=(), geolocation=(), interest-cohort=()",
           },
+          ...(isVercelOrPublicHttps
+            ? [
+                {
+                  key: "Strict-Transport-Security",
+                  value: "max-age=31536000; includeSubDomains",
+                },
+              ]
+            : []),
         ],
       },
     ];

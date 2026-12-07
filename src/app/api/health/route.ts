@@ -11,14 +11,16 @@ export async function GET() {
   const showCapabilities = isLocalTestModeAllowed();
 
   if (!showCapabilities) {
+    const databaseReachable = isDatabaseConfigured() ? await checkDatabaseConnectivity() : false;
     return NextResponse.json(
       {
-        status: "ok",
+        status: databaseReachable ? "ok" : "degraded",
         service: "vertex",
+        databaseReachable,
         timestamp: new Date().toISOString(),
       },
       {
-        status: 200,
+        status: databaseReachable ? 200 : 503,
         headers: { "cache-control": "no-store" },
       },
     );

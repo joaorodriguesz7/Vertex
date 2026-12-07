@@ -37,6 +37,8 @@ interface IntelligenceViewProps {
   initialSelectedSourceIds: string[];
   initialAiSettings: WorkspaceAiSettingsDTO;
   initialConversations: ConversationDTO[];
+  initialConversationId?: string;
+  initialMessages?: MessageDTO[];
   showDevDiagnostics?: boolean;
 }
 
@@ -47,6 +49,8 @@ export function IntelligenceView({
   initialSelectedSourceIds,
   initialAiSettings,
   initialConversations,
+  initialConversationId,
+  initialMessages = [],
   showDevDiagnostics = false,
 }: IntelligenceViewProps) {
   const router = useRouter();
@@ -83,10 +87,17 @@ export function IntelligenceView({
           },
         }),
       });
-      const json = (await res.json()) as { data?: { id: string } };
+      const json = (await res.json().catch(() => ({}))) as {
+        data?: { id: string };
+        error?: { message: string };
+      };
       if (res.ok && json.data?.id) {
         router.push(`/w/${workspaceId}/notes?noteId=${json.data.id}`);
+      } else {
+        setChatError(json.error?.message ?? "Não foi possível criar a nota vinculada.");
       }
+    } catch {
+      setChatError("Falha de conexão ao criar a nota vinculada.");
     } finally {
       setCreatingNoteForChunkId(null);
     }
@@ -102,15 +113,16 @@ export function IntelligenceView({
   // Estado da conversa com streaming
   const [conversations, setConversations] = React.useState<ConversationDTO[]>(initialConversations);
   const [activeConversationId, setActiveConversationId] = React.useState<string | undefined>(
-    undefined,
+    initialConversationId,
   );
-  const [messages, setMessages] = React.useState<MessageDTO[]>([]);
+  const [messages, setMessages] = React.useState<MessageDTO[]>(initialMessages);
   const [question, setQuestion] = React.useState("");
   const [mode, setMode] = React.useState<IntelligenceTaskMode>("qa");
   const [streaming, setStreaming] = React.useState(false);
   const [streamingDraft, setStreamingDraft] = React.useState("");
   const [chatError, setChatError] = React.useState<string | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
+  const localMsgSeqRef = React.useRef(0);
 
   // Estado da busca textual (FTS / híbrida — sempre disponível sem IA)
   const [searchTerm, setSearchTerm] = React.useState("");
@@ -200,8 +212,9 @@ export function IntelligenceView({
     setStreaming(true);
     setStreamingDraft("");
 
+    localMsgSeqRef.current += 1;
     const optimisticUser: MessageDTO = {
-      id: `local-user-${Date.now()}`,
+      id: `local-user-${localMsgSeqRef.current}`,
       role: "user",
       content: clean,
       status: "completed",
@@ -520,13 +533,39 @@ export function IntelligenceView({
                             </Badge>
                             <Badge tone="neutral">{chunk.matchOrigin.toUpperCase()}</Badge>
                           </div>
-                          <Link
-                            href={`/w/${workspaceId}/sources/${chunk.sourceId}?chunk=${chunk.chunkId}&page=${chunk.pageStart}`}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-action hover:underline"
-                          >
-                            Abrir no leitor
-                            <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                          </Link>
+                          <div className="flex items-center gap-3">
+                            {canWrite ? (
+                              <button
+                                type="button"
+                                disabled={creatingNoteForChunkId === chunk.chunkId}
+                                onClick={() =>
+                                  void handleCreateLinkedNote({
+                                    sourceId: chunk.sourceId,
+                                    sourceVersionId: chunk.sourceVersionId,
+                                    chunkId: chunk.chunkId,
+                                    sourceTitle: chunk.sourceTitle,
+                                    pageStart: chunk.pageStart,
+                                    pageEnd: chunk.pageEnd,
+                                    excerpt: chunk.text,
+                                    quoteHash: "",
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 text-xs font-medium text-fg-secondary hover:text-action"
+                              >
+                                <StickyNote className="h-3 w-3" aria-hidden="true" />
+                                {creatingNoteForChunkId === chunk.chunkId
+                                  ? "Criando..."
+                                  : "Criar nota"}
+                              </button>
+                            ) : null}
+                            <Link
+                              href={`/w/${workspaceId}/sources/${chunk.sourceId}?chunk=${chunk.chunkId}&page=${chunk.pageStart}`}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-action hover:underline"
+                            >
+                              Abrir no leitor
+                              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                            </Link>
+                          </div>
                         </div>
                         <p className="text-sm leading-relaxed text-fg-secondary">
                           {chunk.text.slice(0, 420)}
@@ -700,7 +739,7 @@ export function IntelligenceView({
                                         </button>
                                       ) : null}
                                       <Link
-                                        href={`/w/${workspaceId}/sources/${cit.sourceId}?chunk=${cit.chunkId}&page=${cit.pageStart}`}
+                                        href={`/w/${workspaceId}/sources/${cit.sourceId}?chunk=${cit.chunkId}&page=${cit.pageStart}${activeConversationId ? `&from=intelligence&conversationId=${encodeURIComponent(activeConversationId)}` : ""}`}
                                         className="inline-flex items-center gap-1 font-medium text-action hover:underline"
                                       >
                                         Abrir fonte

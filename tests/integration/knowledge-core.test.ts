@@ -18,6 +18,7 @@ import {
   reprocessSource,
   reserveFileSourceUpload,
   runAllSourceStepsUntilPause,
+  runSourceProcessingStep,
 } from "@/modules/sources/application/sources-service";
 import { searchWorkspaceChunks } from "@/modules/intelligence/application/retrieval";
 import {
@@ -393,5 +394,171 @@ describe("Phase 2 — Knowledge Core Integration (Sources, Jobs, FTS, pgvector, 
     });
     expect(noEvidenceChat.status).toBe("insufficient_evidence");
     expect(noEvidenceChat.citations).toHaveLength(0);
+  });
+
+  it("bloqueia envio de embeddings após revogação LGPD (H-01), agrega cota IA entre workspaces (M-04) e impede /confirm em fonte pronta (L-01)", async () => {
+    // 1. H-01: Revogação de consentimento cancela job index_embeddings pendente e garante 0 chamadas externas
+    await updateWorkspaceAiSettings(db, {
+      workspaceId: aliceWorkspaceId,
+      userId: FIXTURE_USERS.alice.id,
+      input: { consentGranted: true, embeddingsEnabled: true },
+      requestId: "req-h01-grant",
+    });
+
+    let embedCalls = 0;
+    const spyEmbeddingProvider: EmbeddingProvider = {
+      providerName: "spy-embed",
+      modelId: "spy-embed-001",
+      modelVersion: "v1",
+      dimensions: 768,
+      async embedBatch(texts: string[]) {
+        embedCalls += 1;
+        return texts.map(() => new Array<number>(768).fill(0.01));
+      },
+      async embedQuery() {
+        return new Array<number>(768).fill(0.01);
+      },
+    };
+
+    const src = await createPastedTextSource(db, {
+      workspaceId: aliceWorkspaceId,
+      userId: FIXTURE_USERS.alice.id,
+      input: {
+        title: "Documento confidencial revogado",
+        content:
+          "Trecho privado sensível sobre arquitetura de segurança e revogação imediata de consentimento LGPD.",
+      },
+      requestId: "req-h01-create",
+    });
+
+    // Executa chunk + index_fts (que enfileira index_embeddings)
+    await runSourceProcessingStep(db, storage, spyEmbeddingProvider, {
+      workspaceId: aliceWorkspaceId,
+      sourceId: src.source.id,
+      requestId: "req-h01-step1",
+    });
+    const afterFts = await runSourceProcessingStep(db, storage, spyEmbeddingProvider, {
+      workspaceId: aliceWorkspaceId,
+      sourceId: src.source.id,
+      requestId: "req-h01-step2",
+    });
+    expect(afterFts.finished).toBe(false);
+    expect(embedCalls).toBe(0);
+
+    // Revoga consentimento ANTES do estágio index_embeddings executar
+    await updateWorkspaceAiSettings(db, {
+      workspaceId: aliceWorkspaceId,
+      userId: FIXTURE_USERS.alice.id,
+      input: { consentGranted: false, embeddingsEnabled: false },
+      requestId: "req-h01-revoke",
+    });
+
+    // Tenta executar próximo passo (e mesmo se re-enfileirado manualmente, a guarda interna bloqueia)
+    await runSourceProcessingStep(db, storage, spyEmbeddingProvider, {
+      workspaceId: aliceWorkspaceId,
+      sourceId: src.source.id,
+      requestId: "req-h01-step3",
+    });
+    expect(embedCalls).toBe(0);
+
+    // 2. L-01: Chamar confirmUploadedFileSource em fonte já ready retorna 409 CONFLICT
+    const pdfBytes = buildMinimalPdf("Conteudo valido de arquitetura editorial do Vertex.");
+    const reserved = await reserveFileSourceUpload(db, {
+      workspaceId: aliceWorkspaceId,
+      userId: FIXTURE_USERS.alice.id,
+      input: { filename: "relatorio.pdf", mimeType: "application/pdf", sizeBytes: pdfBytes.byteLength },
+      requestId: "req-l01-reserve",
+    });
+    await storage.putPrivate(reserved.blobKey, pdfBytes, "application/pdf");
+    await confirmUploadedFileSource(db, storage, {
+      workspaceId: aliceWorkspaceId,
+      sourceId: reserved.source.id,
+      userId: FIXTURE_USERS.alice.id,
+      requestId: "req-l01-confirm",
+    });
+    const readyPdf = await runAllSourceStepsUntilPause(db, storage, null, {
+      workspaceId: aliceWorkspaceId,
+      sourceId: reserved.source.id,
+      requestId: "req-l01-process",
+    });
+    expect(readyPdf.status).toBe("ready");
+
+    await expect(
+      confirmUploadedFileSource(db, storage, {
+        workspaceId: aliceWorkspaceId,
+        sourceId: reserved.source.id,
+        userId: FIXTURE_USERS.alice.id,
+        requestId: "req-l01-reconfirm-attack",
+      }),
+    ).rejects.toMatchObject({ status: 409, code: "CONFLICT" });
+
+    // 3. M-04: Cota diária de perguntas IA é agregada por usuário entre múltiplos workspaces
+    const repo = new DrizzleWorkspaceRepository(db);
+    const aliceSecondWs = await createWorkspaceUseCase(repo, {
+      userId: FIXTURE_USERS.alice.id,
+      input: { name: "Segundo Workspace Alice" },
+      requestId: "req-m04-ws2",
+    });
+    await updateWorkspaceAiSettings(db, {
+      workspaceId: aliceWorkspaceId,
+      userId: FIXTURE_USERS.alice.id,
+      input: { consentGranted: true, embeddingsEnabled: false },
+      requestId: "req-m04-grant-1",
+    });
+    await updateWorkspaceAiSettings(db, {
+      workspaceId: aliceSecondWs.id,
+      userId: FIXTURE_USERS.alice.id,
+      input: { consentGranted: true, embeddingsEnabled: false },
+      requestId: "req-m04-grant-2",
+    });
+    const ws2Source = await createPastedTextSource(db, {
+      workspaceId: aliceSecondWs.id,
+      userId: FIXTURE_USERS.alice.id,
+      input: {
+        title: "Fonte WS2",
+        content: "Arquitetura distribuída com isolamento multi-workspace e controle global de cotas.",
+      },
+      requestId: "req-m04-src2",
+    });
+    await runAllSourceStepsUntilPause(db, storage, null, {
+      workspaceId: aliceSecondWs.id,
+      sourceId: ws2Source.source.id,
+      requestId: "req-m04-run2",
+    });
+
+    const mockTextProvider: TextGenerationProvider = {
+      providerName: "test-mock",
+      modelId: "gemini-test-flash",
+      async streamAnswer() {
+        return {
+          modelId: "gemini-test-flash",
+          textStream: (async function* () {
+            yield "Resposta sintética.";
+          })(),
+        };
+      },
+    };
+
+    // Consome 1/1 no primeiro workspace (termos presentes na fonte de Alice)
+    await runEvidenceChatStream(db, mockTextProvider, null, {
+      workspaceId: aliceWorkspaceId,
+      userId: FIXTURE_USERS.alice.id,
+      input: { question: "revogação consentimento LGPD" },
+      requestId: "req-m04-q1",
+      quotaLimitOverride: 1,
+      onEvent: () => {},
+    });
+
+    // Tentar consumir outra pergunta no SEGUNDO workspace deve estourar a cota diária do usuário (429)
+    await expect(
+      runEvidenceChatStream(db, mockTextProvider, null, {
+        workspaceId: aliceSecondWs.id,
+        userId: FIXTURE_USERS.alice.id,
+        input: { question: "arquitetura distribuída isolamento cotas" },
+        requestId: "req-m04-q2",
+        quotaLimitOverride: 1,
+        onEvent: () => {},
+      }),
+    ).rejects.toMatchObject({ status: 429, code: "RATE_LIMITED" });
   });
 });

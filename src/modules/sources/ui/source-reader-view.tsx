@@ -4,10 +4,10 @@ import * as React from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, Copy, FileText, Layers, Orbit, StickyNote } from "lucide-react";
+import { ArrowLeft, Check, Copy, FileText, Layers, Orbit, Sparkles, StickyNote } from "lucide-react";
 import type { SourceChunkDTO, SourceDTO } from "@/modules/sources/domain/types";
 import { Button } from "@/design-system/primitives/button";
-import { Badge, EmptyState, Skeleton } from "@/design-system/primitives/states";
+import { Badge, EmptyState, ErrorBanner, Skeleton } from "@/design-system/primitives/states";
 import { SegmentedControl } from "@/design-system/primitives/tabs";
 
 const SOURCE_TYPE_DISPLAY: Record<string, string> = {
@@ -32,6 +32,7 @@ interface SourceReaderViewProps {
   initialChunkId?: string;
   initialPage?: number;
   openedFromGraph?: boolean;
+  returnConversationId?: string;
 }
 
 export function SourceReaderView({
@@ -41,6 +42,7 @@ export function SourceReaderView({
   initialChunkId,
   initialPage = 1,
   openedFromGraph = false,
+  returnConversationId,
 }: SourceReaderViewProps) {
   const router = useRouter();
   const isPdf = source.type === "pdf";
@@ -50,8 +52,10 @@ export function SourceReaderView({
   const [activePage, setActivePage] = React.useState<number>(initialPage);
   const [copiedId, setCopiedId] = React.useState<string | null>(null);
   const [creatingNoteChunkId, setCreatingNoteChunkId] = React.useState<string | null>(null);
+  const [noteError, setNoteError] = React.useState<string | null>(null);
 
   const createLinkedNoteFromChunk = async (chunk: SourceChunkDTO) => {
+    setNoteError(null);
     setCreatingNoteChunkId(chunk.id);
     try {
       const res = await fetch(`/api/workspaces/${workspaceId}/notes`, {
@@ -71,10 +75,17 @@ export function SourceReaderView({
           },
         }),
       });
-      const json = (await res.json()) as { data?: { id: string } };
+      const json = (await res.json().catch(() => ({}))) as {
+        data?: { id: string };
+        error?: { message: string };
+      };
       if (res.ok && json.data?.id) {
         router.push(`/w/${workspaceId}/notes?noteId=${json.data.id}`);
+      } else {
+        setNoteError(json.error?.message ?? "Não foi possível criar a nota vinculada.");
       }
+    } catch {
+      setNoteError("Falha de conexão ao criar a nota vinculada.");
     } finally {
       setCreatingNoteChunkId(null);
     }
@@ -116,7 +127,22 @@ export function SourceReaderView({
                 </Link>
               </Button>
             ) : null}
-            <Button variant="ghost" size="sm" asChild className={openedFromGraph ? "" : "-ml-2"}>
+            {returnConversationId ? (
+              <Button variant="secondary" size="sm" asChild>
+                <Link
+                  href={`/w/${workspaceId}/intelligence?conversationId=${encodeURIComponent(returnConversationId)}`}
+                >
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                  Voltar à conversa
+                </Link>
+              </Button>
+            ) : null}
+            <Button
+              variant="ghost"
+              size="sm"
+              asChild
+              className={openedFromGraph || returnConversationId ? "" : "-ml-2"}
+            >
               <Link href={`/w/${workspaceId}/sources`}>
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 Fontes
@@ -153,6 +179,8 @@ export function SourceReaderView({
           </Button>
         </div>
       </div>
+
+      {noteError ? <ErrorBanner title="Falha ao criar nota" message={noteError} /> : null}
 
       {viewMode === "pdf" && isPdf ? (
         <PdfCanvasViewer

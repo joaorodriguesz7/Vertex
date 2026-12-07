@@ -11,25 +11,50 @@ interface PdfCanvasViewerProps {
   onPageChange: (page: number) => void;
 }
 
+interface PdfPageHandle {
+  getViewport(opts: { scale: number }): { width: number; height: number };
+  render(opts: {
+    canvasContext: CanvasRenderingContext2D;
+    viewport: { width: number; height: number };
+    canvas: HTMLCanvasElement;
+  }): { promise: Promise<void>; cancel?: () => void };
+}
+
+interface PdfDocHandle {
+  numPages: number;
+  getPage(pageNumber: number): Promise<PdfPageHandle>;
+  cleanup(): Promise<void>;
+  destroy(): Promise<void>;
+}
+
 /**
  * Leitor PDF client-side via pdfjs-dist v6 carregado sob demanda (sem execução de scripts do PDF).
+ * Mantém o documento carregado em memória por `contentUrl` para troca instantânea de página e zoom.
  */
 export function PdfCanvasViewer({ contentUrl, page, onPageChange }: PdfCanvasViewerProps) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
+  const pdfDocRef = React.useRef<PdfDocHandle | null>(null);
+  const [docReadyVersion, setDocReadyVersion] = React.useState(0);
   const [numPages, setNumPages] = React.useState<number | null>(null);
   const [scale, setScale] = React.useState(1.15);
-  const [loading, setLoading] = React.useState(true);
+  const [loadingDoc, setLoadingDoc] = React.useState(true);
+  const [renderingPage, setRenderingPage] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [draftPageInput, setDraftPageInput] = React.useState<string | null>(null);
 
   const safeRequestedPage = Math.max(1, page);
+  const displayedPageInput = draftPageInput ?? String(safeRequestedPage);
 
+  // 1. Carrega o documento PDF uma única vez por contentUrl (evita re-download a cada página/zoom)
   React.useEffect(() => {
     let cancelled = false;
     let loadingTask: { destroy(): Promise<void>; promise: Promise<unknown> } | null = null;
 
-    async function renderPdfPage() {
-      setLoading(true);
+    async function loadPdfDocument() {
+      setLoadingDoc(true);
       setError(null);
+      pdfDocRef.current = null;
+      setNumPages(null);
 
       try {
         const pdfjs = await import("pdfjs-dist");
@@ -43,20 +68,61 @@ export function PdfCanvasViewer({ contentUrl, page, onPageChange }: PdfCanvasVie
           withCredentials: true,
           useSystemFonts: true,
           enableXfa: false,
+          disableRange: true,
         });
         loadingTask = task;
 
-        const pdf = await task.promise;
+        const pdf = (await task.promise) as unknown as PdfDocHandle;
         if (cancelled) {
           await task.destroy();
           return;
         }
 
+        pdfDocRef.current = pdf;
         setNumPages(pdf.numPages);
+        setDocReadyVersion((v) => v + 1);
+      } catch {
+        if (!cancelled) {
+          setError(
+            "Não foi possível renderizar a visualização visual deste PDF. Utilize a aba de trechos extraídos.",
+          );
+        }
+      } finally {
+        if (!cancelled) setLoadingDoc(false);
+      }
+    }
+
+    void loadPdfDocument();
+    return () => {
+      cancelled = true;
+      const doc = pdfDocRef.current;
+      pdfDocRef.current = null;
+      if (loadingTask) {
+        void loadingTask.destroy().catch(() => {});
+      } else if (doc) {
+        void doc.destroy().catch(() => {});
+      }
+    };
+  }, [contentUrl]);
+
+  // 2. Renderiza somente a página ativa no zoom selecionado, cancelando renders sobrepostos
+  React.useEffect(() => {
+    const pdf = pdfDocRef.current;
+    if (!pdf || docReadyVersion === 0) return;
+
+    let cancelled = false;
+    let activeRenderTask: { promise: Promise<void>; cancel?: () => void } | null = null;
+
+    async function renderPage() {
+      if (!pdf) return;
+      setRenderingPage(true);
+
+      try {
         const boundedPage = Math.max(1, Math.min(safeRequestedPage, pdf.numPages));
         const pdfPage = await pdf.getPage(boundedPage);
-        const viewport = pdfPage.getViewport({ scale });
+        if (cancelled) return;
 
+        const viewport = pdfPage.getViewport({ scale });
         const canvas = canvasRef.current;
         if (canvas && !cancelled) {
           const ctx = canvas.getContext("2d");
@@ -67,33 +133,48 @@ export function PdfCanvasViewer({ contentUrl, page, onPageChange }: PdfCanvasVie
             canvas.style.width = `${Math.floor(viewport.width)}px`;
             canvas.style.height = `${Math.floor(viewport.height)}px`;
             ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            await pdfPage.render({ canvasContext: ctx, viewport, canvas }).promise;
+
+            const renderTask = pdfPage.render({ canvasContext: ctx, viewport, canvas });
+            activeRenderTask = renderTask;
+            await renderTask.promise;
           }
         }
-        await pdf.cleanup();
-      } catch {
-        if (!cancelled) {
+      } catch (err) {
+        const name = err && typeof err === "object" && "name" in err ? String(err.name) : "";
+        if (!cancelled && name !== "RenderingCancelledException") {
           setError(
-            "Não foi possível renderizar a visualização visual deste PDF. Utilize a aba de trechos extraídos.",
+            "Não foi possível renderizar esta página do PDF. Utilize a aba de trechos extraídos.",
           );
         }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setRenderingPage(false);
       }
     }
 
-    void renderPdfPage();
+    void renderPage();
     return () => {
       cancelled = true;
-      if (loadingTask) {
-        void loadingTask.destroy().catch(() => {});
+      try {
+        activeRenderTask?.cancel?.();
+      } catch {
+        // ignora cancelamento já encerrado
       }
     };
-  }, [contentUrl, safeRequestedPage, scale]);
+  }, [docReadyVersion, safeRequestedPage, scale]);
 
   const goToPage = (next: number) => {
     const bounded = Math.max(1, Math.min(next, numPages ?? next));
+    setDraftPageInput(null);
     onPageChange(bounded);
+  };
+
+  const handlePageJumpSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const parsed = Number.parseInt(displayedPageInput, 10);
+    setDraftPageInput(null);
+    if (Number.isFinite(parsed) && parsed >= 1) {
+      goToPage(parsed);
+    }
   };
 
   if (error) {
@@ -113,9 +194,25 @@ export function PdfCanvasViewer({ contentUrl, page, onPageChange }: PdfCanvasVie
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </Button>
-          <span className="px-2 font-mono text-xs text-fg">
-            Página {safeRequestedPage} {numPages ? `de ${numPages}` : ""}
-          </span>
+          <form onSubmit={handlePageJumpSubmit} className="flex items-center gap-1.5 px-1">
+            <label htmlFor="pdf-page-jump" className="font-mono text-xs text-fg-secondary">
+              Página
+            </label>
+            <input
+              id="pdf-page-jump"
+              type="number"
+              min={1}
+              max={numPages ?? undefined}
+              value={displayedPageInput}
+              onChange={(e) => setDraftPageInput(e.target.value)}
+              onBlur={handlePageJumpSubmit}
+              aria-label="Ir para página do PDF"
+              className="h-7 w-14 rounded-[var(--radius-control)] border border-border-subtle bg-surface px-1.5 text-center font-mono text-xs text-fg focus-visible:outline-2 focus-visible:outline-focus"
+            />
+            {numPages ? (
+              <span className="font-mono text-xs text-fg-muted">de {numPages}</span>
+            ) : null}
+          </form>
           <Button
             variant="secondary"
             size="sm"
@@ -150,11 +247,15 @@ export function PdfCanvasViewer({ contentUrl, page, onPageChange }: PdfCanvasVie
         </div>
       </div>
 
-      <div className="flex min-h-[420px] items-start justify-center overflow-x-auto rounded-[var(--radius-panel)] border border-border-subtle bg-surface-muted/50 p-4">
-        {loading ? <Skeleton className="h-[520px] w-[400px]" /> : null}
+      <div className="relative flex min-h-[420px] items-start justify-center overflow-x-auto rounded-[var(--radius-panel)] border border-border-subtle bg-surface-muted/50 p-4">
+        {loadingDoc ? <Skeleton className="h-[520px] w-[400px]" /> : null}
         <canvas
           ref={canvasRef}
-          className={loading ? "hidden" : "max-w-full rounded border border-border-subtle bg-white"}
+          className={
+            loadingDoc
+              ? "hidden"
+              : `max-w-full rounded border border-border-subtle bg-white transition-opacity duration-150 ${renderingPage ? "opacity-70" : "opacity-100"}`
+          }
         />
       </div>
     </div>

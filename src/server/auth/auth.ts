@@ -114,6 +114,7 @@ export function createAuthForDatabase(options: {
     }),
     emailAndPassword: {
       enabled: true,
+      disableSignUp: process.env.VERTEX_SIGNUP_ENABLED === "false",
       minPasswordLength: 8,
       maxPasswordLength: 128,
     },

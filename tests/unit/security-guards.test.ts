@@ -32,6 +32,17 @@ describe("Security Guards & Domain Validation", () => {
       },
     });
     expect(() => assertSameOrigin(evilReq)).toThrow(AppError);
+
+    // Bloqueia downgrade HTTP quando o proxy anuncia HTTPS (L-03)
+    const downgradeReq = new Request("https://vertex.example.com/api/workspaces", {
+      method: "POST",
+      headers: {
+        "x-forwarded-host": "vertex.example.com",
+        "x-forwarded-proto": "https",
+        origin: "http://vertex.example.com",
+      },
+    });
+    expect(() => assertSameOrigin(downgradeReq)).toThrow(AppError);
   });
 
   it("permite métodos seguros GET mesmo sem cabeçalho Origin", () => {

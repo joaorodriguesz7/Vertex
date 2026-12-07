@@ -17,6 +17,8 @@ import {
   type ChatStreamEvent,
 } from "@/modules/intelligence/application/intelligence-service";
 
+export const maxDuration = 60;
+
 interface RouteContext {
   params: Promise<{ workspaceId: string }>;
 }
@@ -109,11 +111,20 @@ export async function POST(request: Request, context: RouteContext) {
             onEvent: push,
           });
         } catch (err) {
+          const status = err instanceof AppError ? err.status : 500;
           const code = err instanceof AppError ? err.code : "INTERNAL_ERROR";
           const message =
             err instanceof AppError
               ? err.message
               : "Falha ao gerar resposta fundamentada. Tente novamente.";
+          logServerEvent({
+            requestId,
+            action: "intelligence.chat_stream_error",
+            status,
+            latencyMs: performance.now() - started,
+            workspaceId,
+            userId: user.id,
+          });
           push({ type: "error", code, message });
         } finally {
           controller.close();

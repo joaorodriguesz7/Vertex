@@ -377,6 +377,25 @@ export async function reserveFileSourceUpload(
 
   await assertUserStorageQuota(db, params.userId, parsed.sizeBytes);
 
+  // Limita reservas pendentes simultâneas para impedir abuso de tokens de upload sem confirmação
+  const [pendingCountRow] = await db
+    .select({ count: sql<number>`COUNT(*)::int` })
+    .from(sources)
+    .where(
+      and(
+        eq(sources.createdBy, params.userId),
+        eq(sources.status, "pending_upload"),
+        isNull(sources.deletedAt),
+      ),
+    );
+  if ((pendingCountRow?.count ?? 0) >= 5) {
+    throw new AppError(
+      429,
+      "RATE_LIMITED",
+      "Há muitos envios pendentes simultâneos. Aguarde a conclusão ou remova registros interrompidos antes de enviar novos arquivos.",
+    );
+  }
+
   const canonicalMime =
     inferredType === "pdf"
       ? "application/pdf"
@@ -482,6 +501,35 @@ export async function confirmUploadedFileSource(
 
   if (!source || !source.activeVersionId) {
     throw new AppError(404, "NOT_FOUND", "Fonte não encontrada.");
+  }
+
+  // Idempotência segura: só confirma fontes em `pending_upload`; impede regredir fontes já prontas
+  if (source.status === "uploaded_unverified" || source.status === "queued") {
+    const existingJobs = await db
+      .select()
+      .from(processingJobs)
+      .where(
+        and(
+          eq(processingJobs.workspaceId, params.workspaceId),
+          eq(processingJobs.sourceVersionId, source.activeVersionId),
+        ),
+      )
+      .orderBy(desc(processingJobs.updatedAt))
+      .limit(1);
+    if (existingJobs[0]) {
+      return {
+        source: toSourceDTO(source, existingJobs[0]),
+        jobId: existingJobs[0].id,
+      };
+    }
+  }
+
+  if (source.status !== "pending_upload") {
+    throw new AppError(
+      409,
+      "CONFLICT",
+      "Esta fonte não está aguardando confirmação de upload.",
+    );
   }
 
   const [version] = await db
@@ -896,7 +944,24 @@ export async function runSourceProcessingStep(
       let totalPages = 1;
 
       if (source.type === "pdf") {
-        const pdfResult = await extractPdfPages(bytes);
+        let pdfResult: Awaited<ReturnType<typeof extractPdfPages>>;
+        try {
+          pdfResult = await extractPdfPages(bytes);
+        } catch (extractErr) {
+          // Em rejeição permanente (ex.: PDF corrompido, criptografado ou acima de 200 págs), limpa blob e libera cota do usuário
+          if (extractErr instanceof AppError && extractErr.status >= 400 && extractErr.status < 500) {
+            await storage.deletePrivate(version.blobKey).catch(() => {});
+            await db
+              .update(sourceVersions)
+              .set({ sizeBytes: 0, blobKey: null, updatedAt: new Date() })
+              .where(eq(sourceVersions.id, version.id));
+            await db
+              .update(sources)
+              .set({ sizeBytes: 0, updatedAt: new Date() })
+              .where(eq(sources.id, source.id));
+          }
+          throw extractErr;
+        }
         totalPages = pdfResult.totalPages;
         if (pdfResult.status === "needs_ocr") {
           const msg =
@@ -1113,6 +1178,37 @@ export async function runSourceProcessingStep(
     }
 
     if (claimedJob.stage === "index_embeddings") {
+      const checkConsentActive = async (): Promise<boolean> => {
+        const [currentAi] = await db
+          .select({
+            consentGranted: workspaceAiSettings.consentGranted,
+            embeddingsEnabled: workspaceAiSettings.embeddingsEnabled,
+          })
+          .from(workspaceAiSettings)
+          .where(eq(workspaceAiSettings.workspaceId, params.workspaceId))
+          .limit(1);
+        return Boolean(currentAi?.consentGranted && currentAi?.embeddingsEnabled);
+      };
+
+      const cancelRevokedJob = async () => {
+        await db
+          .update(processingJobs)
+          .set({
+            status: "cancelled",
+            leaseUntil: null,
+            sanitizedError: "Envio externo de embeddings interrompido por revogação de consentimento.",
+            updatedAt: new Date(),
+          })
+          .where(eq(processingJobs.id, claimedJob.id));
+        const detail = await getWorkspaceSourceDetail(db, params);
+        return { progressed: true, finished: true, source: detail.source };
+      };
+
+      // Revalidação obrigatória de consentimento LGPD antes de qualquer envio externo (H-01)
+      if (!(await checkConsentActive())) {
+        return cancelRevokedJob();
+      }
+
       if (!embeddingProvider) {
         await db
           .update(processingJobs)
@@ -1134,29 +1230,59 @@ export async function runSourceProcessingStep(
         .orderBy(asc(sourceChunks.ordinal));
 
       const todayBucket = new Date().toISOString().slice(0, 10);
-      const [currentUsage] = await db
-        .select({ count: usageMetrics.count })
-        .from(usageMetrics)
-        .where(
-          and(
-            eq(usageMetrics.workspaceId, params.workspaceId),
-            eq(usageMetrics.userId, source.createdBy),
-            eq(usageMetrics.bucketDate, todayBucket),
-            eq(usageMetrics.metric, "ai_embedding_chunks"),
-          ),
-        )
-        .limit(1);
+      // Reserva orçamento diário agregado por usuário (todos os workspaces) de forma atômica antes de enviar à API externa
+      const reservedBudget = await db.transaction(async (tx) => {
+        await tx.execute(sql`SELECT id FROM "user" WHERE id = ${source.createdBy} FOR UPDATE`);
 
-      const usedToday = Number(currentUsage?.count ?? 0);
-      const remainingBudget = Math.max(
-        0,
-        SOURCE_LIMITS.maxEmbeddingChunksPerWorkspacePerDay - usedToday,
-      );
-      const chunksToEmbed = chunks.slice(0, remainingBudget);
+        const [usageSum] = await tx
+          .select({ total: sql<number>`COALESCE(SUM(${usageMetrics.count}), 0)::int` })
+          .from(usageMetrics)
+          .where(
+            and(
+              eq(usageMetrics.userId, source.createdBy),
+              eq(usageMetrics.bucketDate, todayBucket),
+              eq(usageMetrics.metric, "ai_embedding_chunks"),
+            ),
+          );
 
-      let embeddedCount = 0;
+        const usedToday = Number(usageSum?.total ?? 0);
+        const remaining = Math.max(0, SOURCE_LIMITS.maxEmbeddingChunksPerWorkspacePerDay - usedToday);
+        const toReserve = Math.min(chunks.length, remaining);
+
+        if (toReserve > 0) {
+          await tx
+            .insert(usageMetrics)
+            .values({
+              workspaceId: params.workspaceId,
+              userId: source.createdBy,
+              bucketDate: todayBucket,
+              metric: "ai_embedding_chunks",
+              count: toReserve,
+              updatedAt: new Date(),
+            })
+            .onConflictDoUpdate({
+              target: [
+                usageMetrics.workspaceId,
+                usageMetrics.userId,
+                usageMetrics.bucketDate,
+                usageMetrics.metric,
+              ],
+              set: {
+                count: sql`${usageMetrics.count} + ${toReserve}`,
+                updatedAt: new Date(),
+              },
+            });
+        }
+        return toReserve;
+      });
+
+      const chunksToEmbed = chunks.slice(0, reservedBudget);
       const batchSize = 16;
       for (let i = 0; i < chunksToEmbed.length; i += batchSize) {
+        // Revalida consentimento antes de cada lote enviado ao provedor externo
+        if (!(await checkConsentActive())) {
+          return cancelRevokedJob();
+        }
         const batch = chunksToEmbed.slice(i, i + batchSize);
         const vectors = await embeddingProvider.embedBatch(batch.map((c) => c.text));
         for (let j = 0; j < batch.length; j += 1) {
@@ -1176,33 +1302,7 @@ export async function runSourceProcessingStep(
               embedding: vec,
             })
             .onConflictDoNothing();
-          embeddedCount += 1;
         }
-      }
-
-      if (embeddedCount > 0) {
-        await db
-          .insert(usageMetrics)
-          .values({
-            workspaceId: params.workspaceId,
-            userId: source.createdBy,
-            bucketDate: todayBucket,
-            metric: "ai_embedding_chunks",
-            count: embeddedCount,
-            updatedAt: new Date(),
-          })
-          .onConflictDoUpdate({
-            target: [
-              usageMetrics.workspaceId,
-              usageMetrics.userId,
-              usageMetrics.bucketDate,
-              usageMetrics.metric,
-            ],
-            set: {
-              count: sql`${usageMetrics.count} + ${embeddedCount}`,
-              updatedAt: new Date(),
-            },
-          });
       }
 
       await db
